@@ -554,7 +554,7 @@ del.diff{color:var(--danger-on-subtle);background:var(--danger-subtle)} ins.diff
 .def{display:grid;grid-template-columns:140px minmax(0,1fr);gap:6px 12px;font-size:13px}
 .def dt{color:var(--text-3)} .def dd{margin:0}
 .vision-flag{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:var(--radius-sm);background:var(--warning-subtle);color:var(--warning-on-subtle);font-size:12px;font-weight:600;border:1px dashed var(--warning)}
-@media (max-width:900px){.app{grid-template-columns:var(--sidebar-w-collapsed) minmax(0,1fr)}.app .nav-group,.app .nav-item .lbl,.app .nav-item .count,.app .logo b,.app .user .who{display:none}.app .nav-item{justify-content:center;padding:0}.searchbtn{width:auto}.searchbtn span{display:none}}
+@media (min-width:701px) and (max-width:900px){.app{grid-template-columns:var(--sidebar-w-collapsed) minmax(0,1fr)}.app .nav-group,.app .nav-item .lbl,.app .nav-item .count,.app .logo b,.app .user .who{display:none}.app .nav-item{justify-content:center;padding:0}.searchbtn{width:auto}.searchbtn span{display:none}}
 /* ============================ Mentis · acompañamiento por WhatsApp (simulado) ============================ */
 .mx{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:16px;align-items:start}
 @media (max-width:1280px){.mx{grid-template-columns:260px minmax(0,1fr)}.mx>.mx-side{grid-column:1/-1}}
@@ -591,6 +591,43 @@ del.diff{color:var(--danger-on-subtle);background:var(--danger-subtle)} ins.diff
 .mx-filter{font-size:12px;background:var(--warning-subtle);color:var(--warning-on-subtle);border-radius:8px;padding:6px 10px;margin-top:6px}
 .mx-filter s{opacity:.7}
 .spark{display:block}
+
+@media (max-width:900px){#main .g[style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr)!important}}
+/* ---------- Celular: barra inferior, menú desplegable y vistas a una columna ---------- */
+.tabbar,.nav-scrim,.mtitle,.mclose{display:none}
+@media (max-width:700px){
+  .app,.app.collapsed{grid-template-columns:minmax(0,1fr)}
+  .app .sidebar{position:fixed;left:0;top:0;bottom:0;height:auto;width:min(84vw,300px);transform:translateX(-102%);transition:transform .25s var(--ease-standard);z-index:400;box-shadow:var(--shadow-lg);padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .app.nav-open .sidebar{transform:none}
+  .app.nav-open .nav-scrim{display:block;position:fixed;inset:0;background:rgba(20,18,16,.38);z-index:399}
+  .app .sidebar .nav-item{height:44px;font-size:15px;padding:0 10px}
+  .app .sidebar .logo .collapse-btn{display:none}.mclose{display:inline-flex}
+  .header{padding:0 12px;gap:8px;padding-top:env(safe-area-inset-top)}
+  .crumbs{display:none!important}
+  .mtitle{display:block;flex:1;min-width:0;font:600 16px/22px var(--font-display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .searchbtn{width:auto;height:36px}.searchbtn span,.searchbtn kbd{display:none}
+  .demo-strip{padding:0 12px}
+  .content{padding:8px 14px calc(92px + env(safe-area-inset-bottom))}
+  .page-h{margin-bottom:16px}.page-h .acts{margin-left:0;width:100%}
+  .panel-h{flex-wrap:wrap;padding:8px 14px;row-gap:6px}.panel-h h2{white-space:normal}
+  .panel-b{padding:14px}
+  input,select,textarea,.input{font-size:16px;max-width:100%}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:300;background:var(--surface);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -4px 16px rgba(20,18,16,.06)}
+  .tabbar a,.tabbar button{flex:1;min-width:0;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:500;color:var(--text-3);background:none;border:0;text-decoration:none;cursor:pointer;position:relative}
+  .tabbar [aria-current=page]{color:var(--pine-600);font-weight:650}
+  .tabbar [aria-current=page]::before{content:"";position:absolute;top:0;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:var(--pine-600)}
+  .tabbar .cnt{position:absolute;top:7px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:8px;background:var(--pine-600);color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px}
+  .toasts{left:12px;right:12px;width:auto;max-width:none;bottom:calc(72px + env(safe-area-inset-bottom))}
+  .wa-wrap{gap:16px}.phone{max-width:100%}
+  .mx-item{min-width:0}
+  html,body{overflow-x:clip}
+  .wa-wrap .panel-b .btn{flex-wrap:wrap;height:auto;min-height:48px;padding:8px 12px;white-space:normal;text-align:left;justify-content:flex-start}
+  .wa-wrap .panel-b .btn .meta{margin-left:0!important;width:100%;white-space:normal}
+  .panel .panel-h>*{min-width:0}.panel .panel-h h2,.panel .panel-h h3{white-space:normal;overflow-wrap:anywhere}
+  .drawer-f{flex-wrap:wrap;padding:12px 14px calc(12px + env(safe-area-inset-bottom))}.drawer-h{padding:12px 14px 0}.drawer-b{padding:14px}
+  .wa-wrap>*{min-width:0}.wa-wrap select.input{width:100%}
+  .modal,.dialog{max-width:calc(100vw - 24px)}
+}
 #header .crumbs{min-width:0;flex:0 1 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #header .crumbs span,#header .crumbs b{overflow:hidden;text-overflow:ellipsis}
 .lang-tag{display:inline-block;font:600 10.5px/1 var(--font-sans,inherit);letter-spacing:.02em;padding:3px 6px;border-radius:5px;background:var(--surface-hover);color:var(--text-2);vertical-align:middle;margin-right:6px}
@@ -635,6 +672,8 @@ del.diff{color:var(--danger-on-subtle);background:var(--danger-subtle)} ins.diff
     <div id="demostrip"></div>
     <main class="content" id="main" tabindex="-1"></main>
   </div>
+  <div class="nav-scrim" id="navscrim" onclick="mobileNav(false)"></div>
+  <nav class="tabbar" id="tabbar" aria-label="Navegación móvil"></nav>
 </div>
 <div class="toasts" id="toasts" role="region" aria-label="Notificaciones"></div>
 <div id="live" class="sr-only" aria-live="polite"></div>
@@ -682,7 +721,7 @@ function announce(t){const l=$('#live');l.textContent='';setTimeout(()=>l.textCo
 function downloadFile(name,content,type){try{const b=new Blob([content],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();a.remove();}catch(e){toast({kind:'danger',title:'No se pudo exportar',desc:'El navegador bloqueó la descarga.'});}}
 
 /* ============================ Iconos SVG ============================ */
-const IP = {
+const IP = {menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   dashboard:'<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   calendar:'<path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/>',
   users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -1115,7 +1154,7 @@ let curHash=null;
 function go(k,arg){const h='#/'+k+(arg?'/'+arg:'');if(curHash!==h){try{history.pushState(null,'',h);}catch(e){/* data: URL de la vista previa: navegación interna */}}curHash=h;route();}
 function parseHash(){const m=(curHash!==null?curHash:location.hash).replace(/^#\/?/,'').split('/');return {k:viewDef(m[0])?m[0]:'panel',arg:m[1]||null};}
 function route(){
-  const {k,arg}=parseHash(); const changed=k!==view; view=k; viewArg=arg; crumbExtra='';
+  const {k,arg}=parseHash(); const changed=k!==view; view=k; viewArg=arg; crumbExtra=''; mobileNav(false);
   closePopover(); if(drawerState&&!(k==='pacientes'&&arg))closeDrawer(true);
   renderShell();
   if(changed){ showSkeleton(k); } else { render(); }
@@ -1168,15 +1207,16 @@ let sidebarCollapsed = store.get('lumi_sb')==='1';
 let demoStripMin = store.get('lumi_strip')==='1';
 const pendingInbox = () => S.proposals.filter(p=>p.channel!=='chat' && ['pending','escalated'].includes(p.state)).length;
 function renderShell(){
-  $('#app').classList.toggle('collapsed',sidebarCollapsed);
+  $('#app').classList.toggle('collapsed',sidebarCollapsed&&!matchMedia('(max-width:700px)').matches);
+  setTimeout(renderTabbar,0);
   const groups=[...new Set(VIEWS.map(v=>v.g))];
   const n=pendingInbox();
-  $('#sidebar').innerHTML=`<div class="logo">${LOGO}<b>Lumi</b><span class="sp"></span><button class="btn ghost icon sm" type="button" onclick="toggleSidebar()" aria-label="${sidebarCollapsed?'Expandir':'Contraer'} navegación (tecla [)" title="${sidebarCollapsed?'Expandir':'Contraer'} ( [ )">${ICO(sidebarCollapsed?'chevR':'chevL',14)}</button></div>
+  $('#sidebar').innerHTML=`<div class="logo">${LOGO}<b>Lumi</b><span class="sp"></span><button class="btn ghost icon sm mclose" type="button" onclick="mobileNav(false)" aria-label="Cerrar menú">${ICO('x',16)}</button><button class="btn ghost icon sm collapse-btn" type="button" onclick="toggleSidebar()" aria-label="${sidebarCollapsed?'Expandir':'Contraer'} navegación (tecla [)" title="${sidebarCollapsed?'Expandir':'Contraer'} ( [ )">${ICO(sidebarCollapsed?'chevR':'chevL',14)}</button></div>
   <nav aria-label="Secciones">${groups.map(g=>`<div class="nav-group overline">${g}</div>${VIEWS.filter(v=>v.g===g).map(v=>`<a class="nav-item" href="#/${v.k}" onclick="event.preventDefault();go('${v.k}')" ${v.k===view?'aria-current="page"':''} title="${esc(v.l)}">${ICO(v.i)}<span class="lbl">${esc(v.l)}</span>${v.k==='centro'&&n?`<span class="count ai" aria-label="${n} propuestas pendientes">${n}</span>`:''}${v.k==='privacidad'&&openDsar().length?`<span class="count">${openDsar().length}</span>`:''}</a>`).join('')}`).join('')}</nav>
   <div class="foot"><button class="user" type="button" id="userbtn" onclick="userMenu(this)" aria-haspopup="dialog">${avatar(R().name,R().slot,28)}<span class="who"><b>${esc(R().name)}</b><span class="meta">${esc(R().sub)} · <span translate="no">${UIL()}</span></span></span><span class="chev t3">${ICO('chevU',14)}</span></button></div>`;
   const vd=viewDef(view)||VIEWS[0];
   const recChip = (sc.phase==='rec' && view!=='escriba') ? `<button class="rec-chip" type="button" onclick="go('escriba')" aria-label="Grabación en curso, volver a la sesión"><span class="rec-dot"></span>${sc.paused?'En pausa':'Transcribiendo'} · <span class="mono" data-clock>${clockStr()}</span></button>`:'';
-  $('#header').innerHTML=`<div class="crumbs"><span>${esc(vd.g)}</span><span class="sep">/</span><b>${esc(vd.l)}</b>${crumbExtra?`<span class="sep">/</span><b>${esc(crumbExtra)}</b>`:''}</div><span class="sp"></span>
+  $('#header').innerHTML=`<b class="mtitle">${esc(vd.l)}</b><div class="crumbs"><span>${esc(vd.g)}</span><span class="sep">/</span><b>${esc(vd.l)}</b>${crumbExtra?`<span class="sep">/</span><b>${esc(crumbExtra)}</b>`:''}</div><span class="sp"></span>
     ${recChip}
     ${S.vision?`<span class="vision-flag" title="Funciones no certificadas visibles">${ICO('warn',14)}Modo visión 2027 · no certificado</span>`:''}
     ${S.killSwitch?`<span class="badge danger">${ICO('pause',12)}Agentes en pausa (L0)</span>`:''}
@@ -1185,6 +1225,12 @@ function renderShell(){
     ${demoStripMin?`<button class="badge warning" style="border:0;cursor:pointer" type="button" onclick="toggleStrip()" aria-label="Mostrar aviso de demo">${ICO('info',12)}Demo · datos ficticios</button>`:''}`;
   $('#demostrip').innerHTML = demoStripMin ? '' : `<div class="demo-strip" role="note">${ICO('info',14)}<span><b>Prototipo con datos ficticios.</b> IA simulada con reglas; en producción: modelo auto-alojado en Suiza para datos identificables y LLM con datos seudonimizados. No introduzca datos reales.</span><button class="btn ghost sm" type="button" onclick="toggleStrip()">Minimizar</button></div>`;
 }
+const TABS=[['panel','Panel','home'],['agenda','Agenda','calendar'],['pacientes','Pacientes','users'],['mentis','Mentis','message']];
+function renderTabbar(){const n=pendingInbox();const el=$('#tabbar');if(!el)return;
+  el.innerHTML=TABS.filter(([k])=>VIEWS.some(v=>v.k===k)).map(([k,l,i])=>{const v=VIEWS.find(x=>x.k===k);return `<a href="#/${k}" onclick="event.preventDefault();mobileNav(false);go('${k}')" ${k===view?'aria-current="page"':''}>${ICO(v.i||i,22)}<span>${esc(l)}</span></a>`;}).join('')+
+  `<button type="button" onclick="mobileNav(true)" aria-label="Menú" ${TABS.some(([k])=>k===view)?'':'aria-current="page"'}>${ICO('menu',22)}<span>Menú</span>${n?`<span class="cnt">${n}</span>`:''}</button>`;}
+function mobileNav(open){const a=$('#app');if(!a)return;a.classList.toggle('nav-open',!!open);if(open)setTimeout(()=>{const f=$('#sidebar .nav-item[aria-current]')||$('#sidebar .nav-item');f&&f.focus();},60);}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#app')&&$('#app').classList.contains('nav-open'))mobileNav(false);});
 function toggleSidebar(){sidebarCollapsed=!sidebarCollapsed;store.set('lumi_sb',sidebarCollapsed?'1':'0');renderShell();}
 function toggleStrip(){demoStripMin=!demoStripMin;store.set('lumi_strip',demoStripMin?'1':'0');renderShell();}
 function userMenu(btn){

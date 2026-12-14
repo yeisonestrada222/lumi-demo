@@ -59,6 +59,8 @@ ol.asks{margin:0;padding-left:22px}ol.asks li{margin:0 0 10px}
 footer{padding:28px 0 40px;color:var(--mut);font-size:13px;border-top:1px solid var(--line)}
 .scroll{overflow-x:auto}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:600}.stack td:empty{display:none}.bar-r{grid-template-columns:1fr}iframe{height:70vh}}
+.mcta{display:none}
+@media(max-width:700px){.frame{display:none}a.btn.mcta{display:flex;justify-content:center;width:100%;margin-top:18px;min-height:52px;font-size:16px}.hero .row .btn{flex:1 1 100%;justify-content:center}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -278,6 +280,7 @@ build();
 }
 </script>
 
+  <a class="btn p mcta" href="demo.html">Abrir Lumi a pantalla completa →</a>
   <div class="frame" aria-label="Demo interactiva de Lumi">
     <div class="bar"><span class="dot"></span>Demo interactiva · datos ficticios · la IA está simulada; en producción corre en modelos alojados en Suiza</div>
     <iframe src="demo.html" title="Demo interactiva de Lumi" loading="lazy"></iframe>
