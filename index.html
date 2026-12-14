@@ -105,14 +105,14 @@ footer{padding:28px 0 40px;color:var(--mut);font-size:13px;border-top:1px solid 
   <div class="logo"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#1F5A4D"/><path d="M5 17c3-6 6-6 8-2s5 4 8-2" fill="none" stroke="#F7F5F1" stroke-width="2" stroke-linecap="round"/></svg>Lumi</div>
   <span class="tag">Resumen ejecutivo · 14 dic 2026</span>
   <div class="sp"></div>
-  <a class="btn p" href="demo.html">Abrir la demo completa</a>
+  <a class="btn p" href="demo.html?lang=es">Abrir la demo completa</a>
 </div></header>
 
 <main>
 <div class="w hero">
   <h1>Sí es posible: una clínica de salud mental operada con agentes de IA, y legal en Suiza.</h1>
   <p>Los agentes llevan la agenda, la documentación y el seguimiento; el terapeuta gana tiempo en la sesión y cada profesional recibe retroalimentación para mejorar. La IA propone, una persona decide, y todo queda trazado.</p>
-  <div class="row"><a class="btn p" href="#video">Ver el vídeo (2 min)</a><a class="btn" href="demo.html">Abrir la demo completa</a><a class="btn" href="#recorrido">Ver el recorrido de 12 minutos</a></div>
+  <div class="row"><a class="btn p" href="#video">Ver el vídeo (2 min)</a><a class="btn" href="demo.html?lang=es">Abrir la demo completa</a><a class="btn" href="#recorrido">Ver el recorrido de 12 minutos</a></div>
 <style>
 .vid{margin-top:26px}
 .stage{position:relative;aspect-ratio:16/9;width:100%;border-radius:16px;overflow:hidden;background:#0F2E27;color:#F3EFE8;box-shadow:0 1px 2px rgba(0,0,0,.08),0 18px 50px rgba(15,46,39,.28);isolation:isolate;font-family:inherit}
@@ -235,7 +235,7 @@ const V=[
  l=>`<div class="vis" style="flex-direction:column;gap:5%;align-items:stretch"><div class="dash">${[[l.occ,[55,62,70,74,81]],[l.wait,[80,68,57,49,40]],[l.qual,[50,56,61,66,72]]].map((m,i)=>`<div class="cardv pop" style="--d:${.4+i*.8}s"><div class="m">${m[0]}</div><div class="barsv sm">${m[1].map((h,j)=>`<i style="--h:${h}%;--d:${1+i*.8+j*.15}s"></i>`).join('')}</div></div>`).join('')}</div>
    <div class="net pop" style="--d:7s">${[1,2,3,4].map(n=>`<span class="node${n===1?' on':''}" style="--d:${8+n*.7}s">${l.clinic} ${n}</span>`).join('<i class="lk"></i>')}</div><span class="chip pop" style="--d:4s;align-self:flex-start">🔒 ${l.aggr}</span></div>`,
  l=>`<div class="vis" style="flex-direction:column;gap:5%"><div class="tiles">${[[l.swiss,'<div class="cross" style="width:2.4em;height:2.4em"><svg viewBox="0 0 32 32"><path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#fff"/></svg></div>',''],[l.auditT,'<div class="chain"><i></i><i></i><i></i><i></i></div>',l.audit],[l.crisisT,'<b>144 · 143</b>',l.crisis]].map((x,i)=>`<div class="tile pop" style="--d:${[.4,5,9][i]}s">${x[2]?`<span class="chip ${i===2?'red':''}">${x[2]}</span>`:''}<div style="margin:.5em 0">${x[1]}</div>${x[0]}</div>`).join('')}</div><span class="chip ok pop" style="--d:14s">✓ ${l.human}</span></div>`,
- l=>`<div class="vis" style="flex-direction:column;gap:8%"><div class="tl">${[[l.now,l.nowT],[l.pilot,l.pilotT],[l.net,l.netT]].map((x,i)=>`<div class="st pop" style="--d:${[.5,3,6.5][i]}s"><i>${i+1}</i><small>${x[0]}</small><b>${x[1]}</b></div>`).join('<span class="ar">→</span>')}</div><a class="btn p pop" href="demo.html" style="--d:11s">${l.cta} →</a></div>`];
+ l=>`<div class="vis" style="flex-direction:column;gap:8%"><div class="tl">${[[l.now,l.nowT],[l.pilot,l.pilotT],[l.net,l.netT]].map((x,i)=>`<div class="st pop" style="--d:${[.5,3,6.5][i]}s"><i>${i+1}</i><small>${x[0]}</small><b>${x[1]}</b></div>`).join('<span class="ar">→</span>')}</div><a class="btn p pop" href="demo.html?lang=es" style="--d:11s">${l.cta} →</a></div>`];
 const st=document.getElementById('stage'),box=document.getElementById('scenes'),cap=document.getElementById('cap'),prog=document.getElementById('prog'),pp=document.getElementById('pp'),sel=document.getElementById('vlang'),vb=document.getElementById('voice');
 const au=new Audio();au.preload='auto';const pre=new Audio();pre.preload='auto';
 let lang=(navigator.language||'es').slice(0,2);if(!T[lang])lang='es';sel.value=lang;
@@ -270,10 +270,10 @@ build();
 
 </script>
 
-  <a class="btn p mcta" href="demo.html">Abrir Lumi a pantalla completa →</a>
+  <a class="btn p mcta" href="demo.html?lang=es">Abrir Lumi a pantalla completa →</a>
   <div class="frame" aria-label="Demo interactiva de Lumi">
     <div class="bar"><span class="dot"></span>Demo interactiva · datos ficticios · la IA está simulada; en producción corre en modelos alojados en Suiza</div>
-    <iframe src="demo.html" title="Demo interactiva de Lumi" loading="lazy"></iframe>
+    <iframe src="demo.html?lang=es" title="Demo interactiva de Lumi" loading="lazy"></iframe>
   </div>
   <p class="note">Idioma: cada usuario ve Lumi en el idioma de su perfil (la Dra. Keller en alemán, el Lic. Dubois en francés, Sofia Rossi en italiano). Para verla en español, pulsa el globo de la barra superior y elige «Español».</p>
   <p class="note">Consejo: en la demo, entra en «Simulador WhatsApp» y pulsa «Neue Patientin (Schweizerdeutsch)»: verás cómo una conversación en suizo‑alemán crea la ficha, se asigna a una profesional que habla alemán, aplica PHQ‑9 y GAD‑7 en alemán y propone una ruta que aprueba el profesional.</p>
