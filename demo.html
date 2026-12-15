@@ -620,6 +620,10 @@ del.diff{color:var(--danger-on-subtle);background:var(--danger-subtle)} ins.diff
   .toasts{left:12px;right:12px;width:auto;max-width:none;bottom:calc(72px + env(safe-area-inset-bottom))}
   .wa-wrap{gap:16px}.phone{max-width:100%}
   .mx-item{min-width:0}
+  .recbar{flex-wrap:wrap;height:auto;padding:10px 12px;row-gap:8px;top:0}
+  .recbar .meta{flex-basis:100%;order:6;margin:0}
+  .recbar .clock{margin-left:auto}
+  .recbar .btn{flex:1 1 auto;justify-content:center}
   html,body{overflow-x:clip}
   .wa-wrap .panel-b .btn{flex-wrap:wrap;height:auto;min-height:48px;padding:8px 12px;white-space:normal;text-align:left;justify-content:flex-start}
   .wa-wrap .panel-b .btn .meta{margin-left:0!important;width:100%;white-space:normal}
@@ -1912,12 +1916,13 @@ function escDone(){const a=appt(sc.apptId),p=pat(a.patientId),d=sc.done;const ag
   $('#main').innerHTML=pageH(`Sesión cerrada · ${esc(p.name)}`,fDT(Date.now()))+stepsBar('done')+
   `<section class="panel" style="max-width:720px"><div class="panel-b"><ul style="list-style:none;margin:0;padding:0">
    ${li(true,'Nota firmada y guardada en la historia clínica',sc.lines.length?'Contiene texto generado por IA, revisado por '+esc(R().name):'')}
-   ${sc.lines.length?li(true,d.audio==='borrado'?'Audio eliminado':'Audio conservado 30 días',d.audio==='borrado'?'Registrado en auditoría y en la política de retención':'Consentimiento específico del paciente'):''}
+   ${sc.consent?li(true,'Consentimiento verbal del paciente registrado',`«${esc(sc.consent.text.slice(0,70))}» · archivado con la nota`):''}
+   ${sc.lines.length?li(true,d.audio==='borrado'?'Audio eliminado':'Audio conservado 30 días',d.audio==='borrado'?'Registrado en auditoría y en la política de retención':`Consentimiento específico del paciente <button class="linkbtn" onclick="playNoteAudio('${d.note}',this)">Escuchar</button>`):''}
    ${d.trans?li(true,'Transcripción eliminada tras la firma','Retención: transcripción hasta la firma'):''}
    ${ag.map(x=>li(x.state==='approved'||x.state==='done','Próxima cita: '+(x.state==='approved'||x.state==='done'?'creada':x.state==='rejected'?'rechazada':'pendiente de su aprobación'),fDT(x.data.start)+(x.state==='pending'?' · también en el Centro de agentes':''))).join('')}
    ${li(true,`Grafo clínico actualizado (+${d.graph} elementos)`,'Sesión, temas, intervenciones, tarea'+(d.graph?' y escalas':'')+` <button class="linkbtn" onclick="openPatient('${p.id}','grafo')">Ver grafo</button>`)}
    ${d.analysis?li(false,'Análisis de supervisión generado: pendiente de revisión humana',`Seudónimo ${esc(d.analysis.pac)} · CTS-R ${d.analysis.ctsr}/6 · privado para usted <button class="linkbtn" onclick="go('supervision')">Ver mi perfil</button>`):''}
-  </ul></div><div class="panel-f row"><button class="btn primary" onclick="sc=freshSc();escriba()">Volver a la lista</button><button class="btn" onclick="openPatient('${p.id}','grafo')">${ICO('graph')}Abrir ficha</button></div></section>`;}
+  </ul></div>${sc.real&&sc.live&&(sc.live.facts.length||sc.live.motivos.length)?`<div class="panel-b" style="border-top:1px solid var(--divider)"><div class="overline" style="margin-bottom:8px">Resumen capturado en la consulta</div>${sc.live.facts.length?`<dl class="def" style="grid-template-columns:120px 1fr;gap:4px 10px">${sc.live.facts.map(f=>`<dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd>`).join('')}</dl>`:''}${sc.live.motivos.length?`<div class="overline" style="margin:10px 0 6px">Motivo y síntomas</div><div class="row" style="gap:6px;flex-wrap:wrap">${sc.live.motivos.map(x=>`<span class="badge ai">${esc(x.l)}</span>`).join('')}</div>`:''}<p class="meta" style="margin-top:10px">Guardado en la ficha de ${esc(p.name)} tras su aprobación.</p></div>`:''}<div class="panel-f row"><button class="btn primary" onclick="sc=freshSc();escriba()">Volver a la lista</button><button class="btn" onclick="openPatient('${p.id}','grafo')">${ICO('graph')}Abrir ficha</button></div></section>`;}
 function descartar(){confirmDlg({title:'¿Descartar el borrador y la transcripción?',body:'No se guardará nada en la historia clínica. El audio y la transcripción se eliminan ahora. Esta acción queda en la auditoría.',confirmLabel:'Descartar borrador',cancelLabel:'Seguir revisando',danger:true,onConfirm:()=>{const a=appt(sc.apptId),p=pat(a.patientId);audit('Borrador descartado',p.name,{kind:'nota',patientId:p.id});if(sc.lines.length)audit('Audio eliminado',p.name,{actorType:'system',actor:'Sistema',kind:'retencion',patientId:p.id});if(sc.noteId)S.notes=S.notes.filter(n=>n.id!==sc.noteId);save();sc=freshSc();toast({kind:'info',title:'Borrador descartado'});escriba();}});}
 function openDraft(nid){const n=S.notes.find(x=>x.id===nid);if(!n)return;if(R().proId!==n.proId){toast({kind:'warning',title:'Solo el profesional de la sesión puede firmar'});return;}
   const p=pat(n.patientId);sc=freshSc();sc.apptId=n.apptId;sc.noteId=n.id;sc.lines=guion(p);sc.sections=JSON.parse(JSON.stringify(n.draft));sc.agreements=n.agreements||[];sc.sup=!!n.sup;sc.phase='review';go('escriba');}
