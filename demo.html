@@ -997,7 +997,7 @@ async function liveRenderPatients(){
         <span class="badge success">${ICO('check',12)}BD real</span>
         <b style="font-weight:600">Base de datos real · piloto</b>
         <span class="meta">PostgreSQL · identidad «${esc(live.role)}» · la RLS de la base filtra estas filas</span>
-        <span class="sp"></span><span class="meta" aria-live="polite">${n} visible${n===1?'':'s'}</span></div>
+        <span class="sp"></span><span class="meta" aria-live="polite">${n} visible${n===1?'':'s'}</span>${live.role==='reception'?`<button class="btn sm primary" onclick="liveNuevoPaciente()">${ICO('plus',12)}Nuevo (BD real)</button>`:''}</div>
       ${n?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Paciente</th><th>Idioma</th><th>Estado</th></tr></thead><tbody>
       ${d.patients.map(p=>`<tr><td class="main">${esc(p.family_name)}, ${esc(p.given_name)}</td><td>${esc(LANG[p.lang]||p.lang)}</td><td>${esc(ST[p.status]||p.status)}</td></tr>`).join('')}
       </tbody></table></div>`:'<div class="meta" style="padding:12px 14px">La base no devuelve pacientes para esta identidad.</div>'}
@@ -1019,9 +1019,56 @@ async function liveRenderAgenda(){
     else{const rows=ap.appointments||[];citas=`<section class="panel">${head('Citas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'identidad «'+esc(ap.role)+'» · RLS por rol')}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Cuándo</th><th>Paciente</th><th>Estado</th></tr></thead><tbody>${rows.map(a=>`<tr><td class="main">${esc(fdt(a.start))}</td><td>${esc(a.patient)}</td><td>${esc(ST[a.status]||a.status)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin citas para esta identidad.</div>'}</section>`;}
     let notas;
     if(no.denied){notas=`<section class="panel">${head('Notas clínicas · base real','','identidad «'+esc(no.role||ap.role)+'»')}<div class="meta" style="padding:12px 14px">Solo el profesional tratante accede a las notas clínicas (clase C3).</div></section>`;}
-    else{const rows=no.notes||[];notas=`<section class="panel">${head('Notas clínicas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'solo metadatos · nunca el texto')}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Paciente</th><th>Estado</th><th>Origen</th><th>Firmada</th></tr></thead><tbody>${rows.map(n=>`<tr><td class="main">${esc(n.patient)}</td><td>${esc(ST[n.status]||n.status)}</td><td>${n.ai_drafted?'Borrador de IA':'Manual'}</td><td>${n.signed_at?esc(fday(n.signed_at)):'—'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin notas para esta identidad.</div>'}<div class="meta" style="padding:8px 14px">El contenido clínico nunca sale de la base: aquí solo se listan metadatos.</div></section>`;}
+    else{const rows=no.notes||[];notas=`<section class="panel">${head('Notas clínicas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'solo metadatos · nunca el texto')}${live.role==='professional'?`<div style="padding:8px 14px"><button class="btn sm primary" onclick="liveNuevaNota()">${ICO('plus',12)}Añadir nota</button></div>`:''}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Paciente</th><th>Estado</th><th>Origen</th><th>Firmada</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${rows.map(n=>`<tr><td class="main">${esc(n.patient)}</td><td>${esc(ST[n.status]||n.status)}</td><td>${n.ai_drafted?'Borrador de IA':'Manual'}</td><td>${n.signed_at?esc(fday(n.signed_at)):'—'}</td><td style="text-align:right">${n.status==='draft'?`<button class="btn sm" onclick="liveFirmarNota('${n.id}')">Firmar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin notas para esta identidad.</div>'}<div class="meta" style="padding:8px 14px">El contenido clínico nunca sale de la base: aquí solo se listan metadatos.</div></section>`;}
     box.innerHTML=`<div class="stack">${citas}${notas}</div>`;
   }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer de la base real en este momento.</span></div></section>';}
+}
+async function livePost(action,body){
+  const r=await fetch(LUMI_API+'?action='+action,{method:'POST',headers:{'content-type':'application/json','apikey':LUMI_ANON,'Authorization':'Bearer '+live.token},body:JSON.stringify(body||{})});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===401)liveDisconnect();
+  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  return d;
+}
+const _lban=(c,m)=>`<div class="banner ${c}" style="margin-bottom:10px">${ICO('warn')}<span>${m}</span></div>`;
+function liveNuevoPaciente(){
+  openModal({title:'Nuevo paciente · base de datos real',size:'md',
+    body:`<div id="lp-ban"></div><div class="form-grid">
+      <div class="field"><label for="lp_gn">Nombre</label><input class="input" id="lp_gn"></div>
+      <div class="field"><label for="lp_fn">Apellidos</label><input class="input" id="lp_fn"></div>
+      <div class="field"><label for="lp_bd">Fecha de nacimiento</label><input class="input" type="date" id="lp_bd"></div>
+      <div class="field"><label for="lp_lang">Idioma</label><select class="input" id="lp_lang"><option value="de">Alemán</option><option value="fr">Francés</option><option value="it">Italiano</option><option value="en">Inglés</option><option value="es" selected>Español</option></select></div>
+      </div><p class="meta">Se guarda en la base de datos real; la RLS y la auditoría encadenada se aplican en el servidor.</p>`,
+    footer:`<button class="btn" type="button" data-close>Cancelar</button><button class="btn primary" type="button" data-ok>Crear en la base</button>`,
+    onOpen:(d,close)=>{d.querySelector('[data-ok]').onclick=async()=>{
+      const gn=d.querySelector('#lp_gn').value.trim(),fn=d.querySelector('#lp_fn').value.trim(),bd=d.querySelector('#lp_bd').value,lang=d.querySelector('#lp_lang').value,ban=d.querySelector('#lp-ban'),ok=d.querySelector('[data-ok]');
+      if(!gn||!fn||!bd){ban.innerHTML=_lban('warning','Complete nombre, apellidos y fecha.');return;}
+      ok.disabled=true;
+      try{await livePost('create_patient',{given_name:gn,family_name:fn,birth_date:bd,lang});close();toast({kind:'success',title:'Paciente creado en la base real',desc:gn+' '+fn});liveRenderPatients();}
+      catch(e){ok.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
+    };}});
+}
+async function liveNuevaNota(){
+  let pts=[];try{const d=await liveGet('patients');pts=d.patients||[];}catch(e){}
+  if(!pts.length){toast({kind:'warning',title:'Sin pacientes asignados',desc:'No hay pacientes para escribir una nota.'});return;}
+  openModal({title:'Nueva nota clínica · base real',size:'md',
+    body:`<div id="ln-ban"></div><div class="form-grid">
+      <div class="field full"><label for="ln_p">Paciente asignado</label><select class="input" id="ln_p">${pts.map(p=>`<option value="${p.id}">${esc(p.family_name)}, ${esc(p.given_name)}</option>`).join('')}</select></div>
+      <div class="field full"><label for="ln_b">Nota clínica</label><textarea class="input" id="ln_b" rows="5" placeholder="S / O / A / P…"></textarea></div>
+      <label class="switch"><input type="checkbox" id="ln_ai" checked>Redactada con ayuda de IA</label>
+      </div><p class="meta">Solo puede escribir notas de sus pacientes asignados; la base lo verifica (RLS) y lo registra en la auditoría.</p>`,
+    footer:`<button class="btn" type="button" data-close>Cancelar</button><button class="btn primary" type="button" data-ok>Guardar borrador</button>`,
+    onOpen:(d,close)=>{d.querySelector('[data-ok]').onclick=async()=>{
+      const pid=d.querySelector('#ln_p').value,body=d.querySelector('#ln_b').value.trim(),ai=d.querySelector('#ln_ai').checked,ban=d.querySelector('#ln-ban'),ok=d.querySelector('[data-ok]');
+      if(!body){ban.innerHTML=_lban('warning','Escriba la nota.');return;}
+      ok.disabled=true;
+      try{await livePost('create_note',{patient_id:pid,body,ai_drafted:ai});close();toast({kind:'success',title:'Borrador guardado en la base real'});liveRenderAgenda();}
+      catch(e){ok.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
+    };}});
+}
+function liveFirmarNota(id){
+  confirmDlg({title:'¿Firmar la nota?',body:'Una vez firmada es inmutable: cualquier corrección se hace con una versión nueva. Queda en la auditoría.',confirmLabel:'Firmar',cancelLabel:'Cancelar',
+    onConfirm:async()=>{try{await livePost('sign_note',{id});toast({kind:'success',title:'Nota firmada en la base real'});liveRenderAgenda();}catch(e){toast({kind:'warning',title:'No se pudo firmar',desc:String(e.message)});}}});
 }
 
 /* ============================ Idioma de la interfaz según el perfil del usuario ============================
