@@ -961,6 +961,8 @@ const ROLES = {
   dpo:{lang:'FR',label:'DPO',name:'Martina Loretan',sub:'Protección de datos (DPO)',notes:false,scribe:false,proId:null,ini:'ML',slot:3,privacy:true},
 };
 let role = store.get('lumi_role'); if(!ROLES[role]) role='keller';
+const DEMO_PW='lumi2026';
+const ACCOUNTS=[{u:'admin',role:'admin'},{u:'recepcion',role:'recepcion'},{u:'keller',role:'keller'},{u:'rossi',role:'rossi'},{u:'dubois',role:'dubois'},{u:'supervisor',role:'supervisor'},{u:'direccion',role:'direccion'},{u:'dpo',role:'dpo'}].map(a=>({...a,p:DEMO_PW}));
 
 /* ============================ Idioma de la interfaz según el perfil del usuario ============================
    Cada usuario ve Lumi en el idioma de su perfil (o en el que elija). Se traduce la interfaz;
@@ -1171,6 +1173,7 @@ let curHash=null;
 function go(k,arg){const h='#/'+k+(arg?'/'+arg:'');if(curHash!==h){try{history.pushState(null,'',h);}catch(e){/* data: URL de la vista previa: navegación interna */}}curHash=h;route();}
 function parseHash(){const m=(curHash!==null?curHash:location.hash).replace(/^#\/?/,'').split('/');return {k:viewDef(m[0])?m[0]:'panel',arg:m[1]||null};}
 function route(){
+  if(!store.get('lumi_authed')){renderLogin();return;}
   const {k,arg}=parseHash(); const changed=k!==view; view=k; viewArg=arg; crumbExtra=''; mobileNav(false);
   closePopover(); if(drawerState&&!(k==='pacientes'&&arg))closeDrawer(true);
   renderShell();
@@ -1251,6 +1254,39 @@ function mobileNav(open){const a=$('#app');if(!a)return;a.classList.toggle('nav-
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#app')&&$('#app').classList.contains('nav-open'))mobileNav(false);});
 function toggleSidebar(){sidebarCollapsed=!sidebarCollapsed;store.set('lumi_sb',sidebarCollapsed?'1':'0');renderShell();}
 function toggleStrip(){demoStripMin=!demoStripMin;store.set('lumi_strip',demoStripMin?'1':'0');renderShell();}
+function renderLogin(){
+  const app=$('#app');if(app)app.style.display='none';
+  let ov=$('#login');if(!ov){ov=document.createElement('div');ov.id='login';document.body.appendChild(ov);}
+  ov.style.cssText='position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:20px';
+  ov.innerHTML=`<form id="lg-f" style="width:100%;max-width:384px;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 12px 44px rgba(0,0,0,.14);padding:28px 24px" novalidate>
+    <div style="display:flex;align-items:center;gap:8px;color:var(--primary)">${ICO('brain',22)}<span style="font:600 20px/1 var(--font-display);color:var(--text)">Lumi</span></div>
+    <h1 style="font:600 18px/1.3 var(--font-display);margin:16px 0 2px">Iniciar sesión</h1>
+    <p class="meta" style="margin:0 0 18px">Plataforma clínica · acceso por perfil</p>
+    <div class="field"><label for="lg-u">Usuario</label><input class="input" id="lg-u" autocomplete="username"></div>
+    <div class="field" style="margin-top:12px"><label for="lg-p">Contraseña</label><input class="input" id="lg-p" type="password" autocomplete="current-password"></div>
+    <div id="lg-e" style="margin-top:10px" aria-live="polite"></div>
+    <button class="btn primary" type="submit" style="width:100%;margin-top:16px;justify-content:center">Entrar</button>
+    <details style="margin-top:18px"><summary style="cursor:pointer;font-size:12px;color:var(--text-3)">Cuentas de demostración</summary><div class="meta" style="margin-top:8px;line-height:1.9">Contraseña para todas: <b>${DEMO_PW}</b><br>${ACCOUNTS.map(a=>`<button type="button" class="linkbtn" onclick="lgFill('${a.u}')">${a.u}</button> · ${esc((ROLES[a.role]||{}).sub||a.role)}`).join('<br>')}</div></details>
+    <p class="meta" style="margin-top:16px;font-size:11px;display:flex;gap:6px">${ICO('info',12)}<span>Demo con datos ficticios. El inicio de sesión real (contraseña cifrada, 2FA, datos en Suiza) va en el backend del piloto.</span></p>
+  </form>`;
+  const f=$('#lg-f',ov);if(f)f.onsubmit=e=>{e.preventDefault();doLogin($('#lg-u').value.trim(),$('#lg-p').value);};
+  setTimeout(()=>{const u=$('#lg-u');if(u)u.focus();},40);
+  try{tTree(ov);}catch(e){}
+}
+function lgFill(u){const i=$('#lg-u');if(i)i.value=u;const p=$('#lg-p');if(p)p.value=DEMO_PW;if(p)p.focus();}
+function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span class="err">${ICO('warn',14)}${esc(m)}</span>`;};
+  const acc=ACCOUNTS.find(a=>a.u.toLowerCase()===String(u||'').toLowerCase());
+  if(!acc||acc.p!==pw){fail('Usuario o contraseña incorrectos.');return;}
+  const r=ROLES[acc.role];if(r&&r.proId){const pp=pro(r.proId);if(pp&&pp.access==='suspendido'){fail('Su acceso está suspendido. Contacte con el administrador.');return;}if(pp&&pp.access==='pendiente'){fail('Su acceso está pendiente de validación por el administrador.');return;}}
+  store.set('lumi_authed',acc.role);role=acc.role;store.set('lumi_role',acc.role);
+  const ov=$('#login');if(ov)ov.remove();const app=$('#app');if(app)app.style.display='';
+  audit('Inicio de sesión','Usuario '+acc.u+' · '+R().name,{kind:'sesion'});
+  document.documentElement.lang=UIL().toLowerCase();
+  try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
+  curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
+  toast({kind:'success',title:'Sesión iniciada',desc:R().name});
+}
+function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
   const p=openPopover(btn,`<div class="overline" style="padding:0 8px 6px">Cambiar rol (demo)</div>
     <div role="radiogroup" aria-label="Rol">${Object.entries(ROLES).map(([k,r])=>`<label class="check" style="min-height:32px;padding:4px 8px"><input type="radio" name="rolesel" value="${k}" ${k===role?'checked':''} onchange="setRole('${k}')">${avatar(r.name,r.slot,20)}<span>${esc(r.name)} <span class="meta">· ${esc(r.sub)}</span></span></label>`).join('')}</div>
@@ -1259,7 +1295,8 @@ function userMenu(btn){
     <hr class="divider">
     <button class="menu-i" type="button" onclick="closePopover();setTimeout(()=>langMenu($('#userbtn')),50)">${ICO('globe')}Idioma de la interfaz<span class="sp"></span><span class="meta" translate="no">${UI_LANGS[UIL()]}</span></button>
     <button class="menu-i" type="button" onclick="closePopover();showShortcuts()">${ICO('keyboard')}Atajos de teclado<span class="sp"></span><kbd>?</kbd></button>
-    <button class="menu-i" type="button" onclick="closePopover();resetDemo()">${ICO('refresh')}Reiniciar datos de demo…</button>`,{width:340,label:'Menú de usuario'});
+    <button class="menu-i" type="button" onclick="closePopover();resetDemo()">${ICO('refresh')}Reiniciar datos de demo…</button>
+    <hr class="divider"><button class="menu-i" type="button" onclick="logout()">${ICO('power')}Cerrar sesión</button>`,{width:340,label:'Menú de usuario'});
 }
 function setRole(k){role=k;store.set('lumi_role',k);audit('Cambio de usuario (demo)','Sesión como '+R().name,{kind:'sesion'});closePopover();breakGlass={};toast({kind:'info',title:'Rol cambiado',desc:R().name+' · '+R().sub});if(drawerState)closeDrawer(true);document.documentElement.lang=UIL().toLowerCase();route();renderShell();if(viewDef(view))showSkeleton(view);tTree(document.body);}
 function toggleVision(inp){
@@ -3851,8 +3888,8 @@ const VIEW_FN={panel,agenda,pacientes,profesionales,escriba,mentis,whatsapp,supe
     save();
   }catch(e){console.error(e);}
   try{if(!location.hash)history.replaceState(null,'','#/panel');}catch(e){}
-  route();
   try{tStart();}catch(e){console.error(e);}
+  if(store.get('lumi_authed')&&ROLES[store.get('lumi_authed')]){role=store.get('lumi_authed');route();}else{renderLogin();}
 })();
 
 </script>
