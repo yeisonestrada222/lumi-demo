@@ -1161,6 +1161,11 @@ const VIEWS = [
   {k:'admin',l:'Administración',i:'lock',g:'Sistema'},
 ];
 const viewDef = k => VIEWS.find(v=>v.k===k);
+const PROFILES=[{k:'admin',l:'Administrador'},{k:'clinico',l:'Profesional'},{k:'recepcion',l:'Recepción'},{k:'supervision',l:'Supervisión'},{k:'direccion',l:'Dirección'},{k:'dpo',l:'DPO'}];
+const PERM_ALL=VIEWS.map(v=>v.k);
+const PERM_DEFAULTS={admin:PERM_ALL.slice(),clinico:['panel','agenda','pacientes','escriba','mentis','supervision','centro','norte'],recepcion:['panel','agenda','pacientes','profesionales','whatsapp','centro','orquestador','recordatorios','norte'],supervision:['panel','supervision','norte'],direccion:['panel','supervision','privacidad','auditoria','orquestador','norte'],dpo:['panel','privacidad','auditoria','norte']};
+function profileOf(rl){if(rl==='admin')return 'admin';if(rl==='recepcion')return 'recepcion';if(rl==='supervisor')return 'supervision';if(rl==='direccion')return 'direccion';if(rl==='dpo')return 'dpo';return 'clinico';}
+function canSee(k,rl=role){const pf=profileOf(rl);if(pf==='admin')return true;if(k==='admin')return false;const allow=(typeof S!=='undefined'&&S&&S.perms&&S.perms[pf])||PERM_DEFAULTS[pf]||PERM_ALL;return allow.includes(k);}
 let view=null, viewArg=null, crumbExtra='', renderToken=0;
 let curHash=null;
 function go(k,arg){const h='#/'+k+(arg?'/'+arg:'');if(curHash!==h){try{history.pushState(null,'',h);}catch(e){/* data: URL de la vista previa: navegación interna */}}curHash=h;route();}
@@ -1174,6 +1179,7 @@ function route(){
 function render(){
   const fn=VIEW_FN[view]; if(!fn)return;
   const main=$('#main'); main.removeAttribute('aria-busy');
+  if(!canSee(view)){main.innerHTML=pageH((viewDef(view)||{}).l||'Lumi',' ')+lockedState('Sin acceso a este módulo','Su perfil no incluye esta sección. El administrador gestiona los permisos por perfil.');renderShell();return;}
   try{ fn(viewArg); }catch(err){ console.error(err); main.innerHTML=errorState(err); }
   renderShell();
 }
@@ -1221,10 +1227,10 @@ const pendingInbox = () => S.proposals.filter(p=>p.channel!=='chat' && ['pending
 function renderShell(){
   $('#app').classList.toggle('collapsed',sidebarCollapsed&&!matchMedia('(max-width:700px)').matches);
   setTimeout(renderTabbar,0);
-  const groups=[...new Set(VIEWS.map(v=>v.g))];
+  const groups=[...new Set(VIEWS.filter(v=>canSee(v.k)).map(v=>v.g))];
   const n=pendingInbox();
   $('#sidebar').innerHTML=`<div class="logo">${LOGO}<b>Lumi</b><span class="sp"></span><button class="btn ghost icon sm mclose" type="button" onclick="mobileNav(false)" aria-label="Cerrar menú">${ICO('x',16)}</button><button class="btn ghost icon sm collapse-btn" type="button" onclick="toggleSidebar()" aria-label="${sidebarCollapsed?'Expandir':'Contraer'} navegación (tecla [)" title="${sidebarCollapsed?'Expandir':'Contraer'} ( [ )">${ICO(sidebarCollapsed?'chevR':'chevL',14)}</button></div>
-  <nav aria-label="Secciones">${groups.map(g=>`<div class="nav-group overline">${g}</div>${VIEWS.filter(v=>v.g===g).map(v=>`<a class="nav-item" href="#/${v.k}" onclick="event.preventDefault();go('${v.k}')" ${v.k===view?'aria-current="page"':''} title="${esc(v.l)}">${ICO(v.i)}<span class="lbl">${esc(v.l)}</span>${v.k==='centro'&&n?`<span class="count ai" aria-label="${n} propuestas pendientes">${n}</span>`:''}${v.k==='privacidad'&&openDsar().length?`<span class="count">${openDsar().length}</span>`:''}</a>`).join('')}`).join('')}</nav>
+  <nav aria-label="Secciones">${groups.map(g=>`<div class="nav-group overline">${g}</div>${VIEWS.filter(v=>v.g===g&&canSee(v.k)).map(v=>`<a class="nav-item" href="#/${v.k}" onclick="event.preventDefault();go('${v.k}')" ${v.k===view?'aria-current="page"':''} title="${esc(v.l)}">${ICO(v.i)}<span class="lbl">${esc(v.l)}</span>${v.k==='centro'&&n?`<span class="count ai" aria-label="${n} propuestas pendientes">${n}</span>`:''}${v.k==='privacidad'&&openDsar().length?`<span class="count">${openDsar().length}</span>`:''}</a>`).join('')}`).join('')}</nav>
   <div class="foot"><button class="user" type="button" id="userbtn" onclick="userMenu(this)" aria-haspopup="dialog">${avatar(R().name,R().slot,28)}<span class="who"><b>${esc(R().name)}</b><span class="meta">${esc(R().sub)} · <span translate="no">${UIL()}</span></span></span><span class="chev t3">${ICO('chevU',14)}</span></button></div>`;
   const vd=viewDef(view)||VIEWS[0];
   const recChip = (sc.phase==='rec' && view!=='escriba') ? `<button class="rec-chip" type="button" onclick="go('escriba')" aria-label="Grabación en curso, volver a la sesión"><span class="rec-dot"></span>${sc.paused?'En pausa':'Transcribiendo'} · <span class="mono" data-clock>${clockStr()}</span></button>`:'';
@@ -1282,7 +1288,7 @@ function openPalette(){
     {l:'Atajos de teclado',i:'keyboard',f:showShortcuts},
   ];
   function build(){const q=norm(inp.value.trim());items=[];
-    const vs=VIEWS.filter(v=>!q||norm(v.l).includes(q)).map(v=>({g:'Ir a',l:v.l,i:v.i,f:()=>go(v.k)}));
+    const vs=VIEWS.filter(v=>(!q||norm(v.l).includes(q))&&canSee(v.k)).map(v=>({g:'Ir a',l:v.l,i:v.i,f:()=>go(v.k)}));
     const ps=S.patients.filter(p=>q&&norm(p.name).includes(q)).slice(0,6).map(p=>{const nx=nextAppt(p.id);return {g:'Pacientes',l:p.name,av:p,m:nx?'Próxima: '+fDT(nx.start):p.status,f:()=>openPatient(p.id)};});
     const as=actions.filter(a=>!q||norm(a.l).includes(q)).map(a=>({g:'Acciones',...a}));
     items=[...(q?[]:vs.slice(0,6)),...ps,...(q?vs:[]),...as];
@@ -1645,6 +1651,8 @@ function guardarPro(close,id){const edit=!!id;
   if(edit){const p=pro(id);if(!p)return;Object.assign(p,{name:n,short:proShort(n),role,langs,slot,room,avail:av,supConsent:sup});audit('Edición de profesional',n,{kind:'sesion'});toast({title:'Profesional actualizado',desc:esc(n)});}
   else{const np={id:uid('p'),name:n,short:proShort(n),role,langs,slot,room,avail:av,supConsent:sup,absences:[],access:R().admin?'activo':'pendiente'};S.pros.push(np);if(!R().admin){if(!S.tasks)S.tasks=[];S.tasks.push({id:uid('t'),queue:'admin',ref:np.id,title:'Nuevo profesional pendiente de validar acceso: '+n,ts:Date.now(),done:false,by:R().name});}audit(R().admin?'Alta de profesional (acceso activo)':'Alta de profesional · pendiente de validar acceso',n,{kind:'sesion'});toast({title:'Profesional creado',desc:R().admin?esc(n):'Pendiente de validación de acceso por el administrador.'});}
   save();if(close)close();if(typeof closeDrawer==='function')closeDrawer();profesionales();}
+function permToggle(pf,k,on){if(pf==='admin')return;if(!S.perms)S.perms={};if(!S.perms[pf])S.perms[pf]=(PERM_DEFAULTS[pf]||[]).slice();const a=new Set(S.perms[pf]);if(on)a.add(k);else a.delete(k);a.add('panel');S.perms[pf]=VIEWS.map(v=>v.k).filter(x=>a.has(x)&&x!=='admin');const c=$('#pc-'+pf);if(c)c.textContent=S.perms[pf].length+' de '+VIEWS.filter(v=>v.k!=='admin').length+' módulos';audit('Permisos de perfil actualizados',(PROFILES.find(p=>p.k===pf)||{}).l+': '+((viewDef(k)||{}).l||k)+(on?' ✓':' ✗'),{kind:'sesion'});save();}
+function permReset(){confirmDlg({title:'¿Restaurar permisos por defecto?',body:'Se restablecen los módulos visibles de cada perfil a los valores recomendados.',confirmLabel:'Restaurar',cancelLabel:'Cancelar',onConfirm:()=>{S.perms=JSON.parse(JSON.stringify(PERM_DEFAULTS));audit('Permisos de perfiles restaurados a valores por defecto','Sistema',{kind:'sesion'});save();toast({title:'Permisos restaurados'});administracion();}});}
 function accessBadge(a){const m={activo:['success','Activo'],pendiente:['warning','Pendiente'],suspendido:['danger','Suspendido']}[a||'activo']||['success','Activo'];return `<span class="badge ${m[0]}">${esc(m[1])}</span>`;}
 function administracion(){
   if(role!=='admin'){$('#main').innerHTML=pageH('Administración','')+lockedState('Reservado al administrador del sistema','Aquí se validan y gobiernan los accesos de los profesionales. Cambie al usuario «Administrador» (abajo a la izquierda) para entrar.');return;}
@@ -1660,7 +1668,11 @@ function administracion(){
      <div class="kpi"><div class="overline">Suspendidos</div><div class="kpi-value" style="color:var(--danger)">${susp.length}</div></div></div>
     ${pend.length?`<section class="panel" style="margin-bottom:24px"><div class="panel-h"><h2>Pendientes de validación</h2><span class="count">${pend.length}</span></div><div class="panel-b stack">${pend.map(p=>`<div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><div>${avatar(p.name,p.slot,24)} <b>${esc(p.name)}</b> <span class="meta">· ${esc(p.role)} · ${(p.langs||[]).join('/')}</span></div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm primary" onclick="validarAcceso('${p.id}')">${ICO('check')}Validar acceso</button><button class="btn sm ghost" onclick="proForm('${p.id}')">Editar…</button><button class="btn sm ghost" style="color:var(--danger)" onclick="rechazarAlta('${p.id}')">Rechazar</button></div></div>`).join('')}</div></section>`:''}
     <section class="panel"><div class="panel-h"><h2>Todos los accesos</h2><span class="meta">validación y gobierno de accesos · todo queda en auditoría</span></div><div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Acceso</th><th class="num">Pacientes</th><th></th></tr></thead><tbody>${pros.map(row).join('')}</tbody></table></div></section>
-    <p class="meta" style="margin-top:12px">${ICO('shield',13)} Mínimo privilegio: un profesional solo entra a la plataforma cuando el administrador valida su acceso. «Suspender» bloquea el acceso sin borrar su historial, citas ni notas.</p>`;
+    <section class="panel" style="margin-top:24px"><div class="panel-h"><h2>Perfiles y permisos por módulo</h2><button class="btn sm ghost" onclick="permReset()">${ICO('undo',14)}Restaurar por defecto</button></div><div class="panel-b stack">
+      <p class="meta" style="margin:0 0 4px">Defina qué módulos ve y usa cada perfil. Se aplica al instante en el menú, la navegación y el buscador. El perfil «Administrador» siempre ve todo.</p>
+      ${PROFILES.map(pf=>{if(pf.k==='admin')return `<div style="border:1px solid var(--divider);border-radius:10px;padding:12px 14px"><div class="row" style="justify-content:space-between"><b>${pf.l}</b><span class="badge success">Acceso total</span></div><p class="meta" style="margin:4px 0 0">Ve y gestiona todos los módulos. No puede restringirse.</p></div>`;const allow=(S.perms&&S.perms[pf.k])||PERM_DEFAULTS[pf.k]||[];return `<div style="border:1px solid var(--divider);border-radius:10px;padding:12px 14px"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>${pf.l}</b><span class="meta" id="pc-${pf.k}">${allow.length} de ${VIEWS.filter(v=>v.k!=='admin').length} módulos</span></div><div class="row" style="flex-wrap:wrap;gap:8px 14px">${VIEWS.filter(v=>v.k!=='admin').map(v=>`<label class="check" style="margin:0"><input type="checkbox" ${allow.includes(v.k)?'checked':''} ${v.k==='panel'?'disabled title="Base: siempre visible"':''} onchange="permToggle('${pf.k}','${v.k}',this.checked)"> ${esc(v.l)}</label>`).join('')}</div></div>`;}).join('')}
+    </div></section>
+    <p class="meta" style="margin-top:12px">${ICO('shield',13)} Mínimo privilegio: un profesional solo entra a la plataforma cuando el administrador valida su acceso. «Suspender» bloquea el acceso sin borrar su historial, citas ni notas. Los permisos por módulo acotan además qué ve cada perfil.</p>`;
 }
 function validarAcceso(id){const p=pro(id);if(!p)return;p.access='activo';audit('Acceso de profesional validado',p.name,{kind:'sesion'});if(S.tasks)S.tasks.filter(t=>t.queue==='admin'&&t.ref===id).forEach(t=>t.done=true);save();toast({title:'Acceso validado',desc:esc(p.name)+' ya puede acceder.'});administracion();}
 function reactivarAcceso(id){const p=pro(id);if(!p)return;p.access='activo';audit('Acceso de profesional reactivado',p.name,{kind:'sesion'});save();toast({title:'Acceso reactivado',desc:esc(p.name)});administracion();}
@@ -3831,6 +3843,7 @@ const VIEW_FN={panel,agenda,pacientes,profesionales,escriba,mentis,whatsapp,supe
   try{
     if(!S.analyses)S.analyses=seedAnalyses();
     if(S.pros)S.pros.forEach(p=>{if(!p.access)p.access='activo';});
+    if(!S.perms)S.perms=JSON.parse(JSON.stringify(PERM_DEFAULTS));
     if(!S.care||S.care.v!==2||!Array.isArray(S.care.contacts)){S.care=careSeed();S.care.contacts.forEach(careGraphSync);}
     if(!S.agents||!S.agents.GRD)initAgents();
     ['proposals','runs','feed','holds','deletions','outbox','tasks'].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[];});
