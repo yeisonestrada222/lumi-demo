@@ -1016,7 +1016,7 @@ async function liveRenderAgenda(){
     const [ap,no]=await Promise.all([liveGet('appointments'),liveGet('notes')]);
     let citas;
     if(ap.denied){citas=`<section class="panel">${head('Citas · base real','','identidad «'+esc(ap.role)+'»')}<div class="meta" style="padding:12px 14px">Su rol no tiene acceso a la agenda en la base (mínimo privilegio).</div></section>`;}
-    else{const rows=ap.appointments||[];citas=`<section class="panel">${head('Citas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'identidad «'+esc(ap.role)+'» · RLS por rol')}${(live.role==='reception'||live.role==='professional')?`<div style="padding:8px 14px"><button class="btn sm primary" onclick="liveNuevaCita()">${ICO('plus',12)}Nueva cita</button></div>`:''}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Cuándo</th><th>Paciente</th><th>Estado</th></tr></thead><tbody>${rows.map(a=>`<tr><td class="main">${esc(fdt(a.start))}</td><td>${esc(a.patient)}</td><td>${esc(ST[a.status]||a.status)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin citas para esta identidad.</div>'}</section>`;}
+    else{const rows=ap.appointments||[];citas=`<section class="panel">${head('Citas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'identidad «'+esc(ap.role)+'» · RLS por rol')}${(live.role==='reception'||live.role==='professional')?`<div style="padding:8px 14px"><button class="btn sm primary" onclick="liveNuevaCita()">${ICO('plus',12)}Nueva cita</button></div>`:''}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Cuándo</th><th>Paciente</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${rows.map(a=>{const dur=Math.round((new Date(a.finish)-new Date(a.start))/60000)||50;const cx=a.status==='cancelled';return `<tr${cx?' style="opacity:.55"':''}><td class="main">${esc(fdt(a.start))}</td><td>${esc(a.patient)}</td><td>${esc(ST[a.status]||a.status)}</td><td style="text-align:right;white-space:nowrap">${cx?'':`<button class="btn sm" onclick="liveMoverCita('${a.id}','${a.start}',${dur})">Mover</button> <button class="btn sm danger" onclick="liveCancelarCita('${a.id}')">Cancelar</button>`}</td></tr>`;}).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin citas para esta identidad.</div>'}</section>`;}
     let notas;
     if(no.denied){notas=`<section class="panel">${head('Notas clínicas · base real','','identidad «'+esc(no.role||ap.role)+'»')}<div class="meta" style="padding:12px 14px">Solo el profesional tratante accede a las notas clínicas (clase C3).</div></section>`;}
     else{const rows=no.notes||[];notas=`<section class="panel">${head('Notas clínicas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'solo metadatos · nunca el texto')}${live.role==='professional'?`<div style="padding:8px 14px"><button class="btn sm primary" onclick="liveNuevaNota()">${ICO('plus',12)}Añadir nota</button></div>`:''}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Paciente</th><th>Estado</th><th>Origen</th><th>Firmada</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${rows.map(n=>`<tr><td class="main">${esc(n.patient)}</td><td>${esc(ST[n.status]||n.status)}</td><td>${n.ai_drafted?'Borrador de IA':'Manual'}</td><td>${n.signed_at?esc(fday(n.signed_at)):'—'}</td><td style="text-align:right">${n.status==='draft'?`<button class="btn sm" onclick="liveFirmarNota('${n.id}')">Firmar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin notas para esta identidad.</div>'}<div class="meta" style="padding:8px 14px">El contenido clínico nunca sale de la base: aquí solo se listan metadatos.</div></section>`;}
@@ -1094,6 +1094,29 @@ async function liveNuevaCita(){
       try{await livePost('create_appointment',{patient_id:pid,professional_id:proId,start:dt.toISOString(),duration_min:parseInt(dur,10)});close();toast({kind:'success',title:'Cita creada en la base real'});liveRenderAgenda();}
       catch(e){ok.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
     };}});
+}
+function liveMoverCita(id,startISO,dur){
+  const d0=new Date(startISO),pad=n=>String(n).padStart(2,'0');
+  const date=`${d0.getFullYear()}-${pad(d0.getMonth()+1)}-${pad(d0.getDate())}`,time=`${pad(d0.getHours())}:${pad(d0.getMinutes())}`;
+  openModal({title:'Mover cita · base de datos real',size:'md',
+    body:`<div id="lm-ban"></div><div class="form-grid">
+      <div class="field"><label for="lm_dt">Nueva fecha</label><input class="input" type="date" id="lm_dt" value="${date}"></div>
+      <div class="field"><label for="lm_h">Nueva hora</label><input class="input" type="time" step="1800" id="lm_h" value="${time}"></div>
+      <div class="field"><label for="lm_d">Duración</label><select class="input" id="lm_d">${[30,50,60].map(v=>`<option value="${v}" ${v===dur?'selected':''}>${v} min</option>`).join('')}</select></div>
+      </div><p class="meta">La base impide solapamientos al mover y lo registra en la auditoría.</p>`,
+    footer:`<button class="btn" type="button" data-close>Cancelar</button><button class="btn primary" type="button" data-ok>Mover</button>`,
+    onOpen:(dd,close)=>{dd.querySelector('[data-ok]').onclick=async()=>{
+      const date2=dd.querySelector('#lm_dt').value,time2=dd.querySelector('#lm_h').value,dur2=dd.querySelector('#lm_d').value,ban=dd.querySelector('#lm-ban'),ok=dd.querySelector('[data-ok]');
+      const dt=new Date(date2+'T'+time2);
+      if(!date2||!time2||isNaN(dt.getTime())){ban.innerHTML=_lban('warning','Indique una fecha y hora válidas.');return;}
+      ok.disabled=true;
+      try{await livePost('move_appointment',{id,start:dt.toISOString(),duration_min:parseInt(dur2,10)});close();toast({kind:'success',title:'Cita movida en la base real'});liveRenderAgenda();}
+      catch(e){ok.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
+    };}});
+}
+function liveCancelarCita(id){
+  confirmDlg({title:'¿Cancelar la cita?',body:'La cita quedará como cancelada en la base real y se registrará en la auditoría. El hueco queda libre.',confirmLabel:'Cancelar cita',cancelLabel:'Mantener',danger:true,
+    onConfirm:async()=>{try{await livePost('cancel_appointment',{id});toast({kind:'success',title:'Cita cancelada en la base real'});liveRenderAgenda();}catch(e){toast({kind:'warning',title:'No se pudo cancelar',desc:String(e.message)});}}});
 }
 
 /* ============================ Idioma de la interfaz según el perfil del usuario ============================
