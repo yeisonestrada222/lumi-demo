@@ -628,6 +628,11 @@ del.diff{color:var(--danger-on-subtle);background:var(--danger-subtle)} ins.diff
   .wa-wrap>*{min-width:0}.wa-wrap select.input{width:100%}
   .modal,.dialog{max-width:calc(100vw - 24px)}
 }
+.asr-st{display:flex;gap:8px;align-items:center;padding:8px 16px;font-size:13px;color:var(--text-2);background:var(--surface-2,#F7F5F1);border-bottom:1px solid var(--divider)}.asr-st:empty{display:none}
+.asr-meter{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-left:8px;--lv:0}.asr-meter i{width:3px;border-radius:2px;background:var(--pine-600);height:calc(3px + var(--lv)*11px);transition:height .12s}.asr-meter i:nth-child(2){height:calc(3px + var(--lv)*8px)}.asr-meter i:nth-child(4){height:calc(3px + var(--lv)*9px)}.asr-meter i:nth-child(5){height:calc(3px + var(--lv)*5px)}
+.lv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.lv-f{border:1px solid var(--divider);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;min-width:0;cursor:help;animation:lvin .4s ease both}.lv-f b{font-weight:600;font-size:13px;overflow-wrap:anywhere}
+@keyframes lvin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.lv-appt{animation:lvin .4s ease both}.lv-appt.ok{border-color:var(--pine-400)}
 #header .crumbs{min-width:0;flex:0 1 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #header .crumbs span,#header .crumbs b{overflow:hidden;text-overflow:ellipsis}
 .lang-tag{display:inline-block;font:600 10.5px/1 var(--font-sans,inherit);letter-spacing:.02em;padding:3px 6px;border-radius:5px;background:var(--surface-hover);color:var(--text-2);vertical-align:middle;margin-right:6px}
@@ -1434,7 +1439,8 @@ function tabKeys(e,tabs,prefix,fn){const i=tabs.findIndex(t=>prefix+t[0]===e.tar
 const FICHA_TAB={
   mentis:p=>fichaMentis(p),
   resumen:p=>{const nx=nextAppt(p.id);const last=S.notes.filter(n=>n.patientId===p.id&&n.status==='Firmada').sort((a,b)=>b.signedAt-a.signedAt)[0];const tl=timeline(p).slice(0,3);
-    return `<div class="stack">
+    const ik=p.intake;const ikB=ik?`<div><div class="overline" style="margin-bottom:6px">Perfil de la primera consulta <span class="t3" style="text-transform:none;letter-spacing:0">· aprobado por ${esc(ik.by)} · ${fDay(ik.ts)}</span></div><dl class="def" style="grid-template-columns:130px 1fr">${ik.age?`<dt>Edad</dt><dd>${esc(ik.age)}</dd>`:''}${ik.job?`<dt>Ocupación</dt><dd>${esc(ik.job)}</dd>`:''}${ik.family.length?`<dt>Familia</dt><dd>${esc(ik.family.join('; '))}</dd>`:''}${ik.motivos.length?`<dt>Motivo</dt><dd>${esc(ik.motivos.join(', '))}</dd>`:''}${ik.meds.length?`<dt>Medicación</dt><dd>${esc(ik.meds.join(', '))}</dd>`:''}${ik.hist?`<dt>Antecedentes</dt><dd>${esc(ik.hist)}</dd>`:''}<dt>Riesgo</dt><dd>${esc(ik.risk)}</dd></dl></div>`:'';
+    return `<div class="stack">${ikB}
       <div><div class="overline" style="margin-bottom:6px">Próxima cita</div>${nx?`<div class="row" style="padding:10px 12px;border:1px solid var(--divider);border-radius:var(--radius-md)"><div class="sp"><b style="font-weight:600">${fLong(nx.start)} · ${fTime(nx.start)}</b><div class="meta">${esc(nx.type)} · ${esc(pro(nx.proId).name)} · ${nx.dur} min</div></div>${R().staff?`<button class="btn sm" onclick="moverCita('${nx.id}')">Mover</button><button class="btn sm danger" onclick="askCancel('${nx.id}')">Cancelar…</button>`:''}</div>`:'<p class="meta">Sin citas futuras.</p>'}</div>
       ${!cons(p,'recordatorios')?`<div class="banner warning">${ICO('warn')}<span>Sin consentimiento de recordatorios: no recibirá correos ni SMS.</span><button class="linkbtn b-act" onclick="fichaTab('consent')">Registrar</button></div>`:''}
       <div><div class="overline" style="margin-bottom:6px">Actividad reciente</div><ul class="tl">${tl.map(tlItem).join('')||'<li class="meta">Sin actividad</li>'}</ul></div>
@@ -1690,7 +1696,8 @@ function moverCita(id){const a=appt(id),p=pat(a.patientId);const opts=[];for(let
 
 
 /* ============================ Sesión + escriba IA ============================ */
-function freshSc(){return {apptId:null,phase:'select',lines:[],t0:0,elapsed:0,timer:null,paused:false,keepAudio:false,sup:false,copilot:false,copList:[],sections:null,agreements:[],noteId:null,done:null,form:{cap:null,others:null,people:[{n:'',ok:false}],conf:false,audio:false,sup:false,cop:false}};}
+const ASR_PREF={src:'demo',lang:'auto'};
+function freshSc(){return {apptId:null,phase:'select',lines:[],t0:0,elapsed:0,timer:null,paused:false,keepAudio:false,sup:false,copilot:false,copList:[],sections:null,agreements:[],noteId:null,done:null,asrSrc:ASR_PREF.src,asrLang:ASR_PREF.lang,live:null,form:{cap:null,others:null,people:[{n:'',ok:false}],conf:false,audio:false,sup:false,cop:false}};}
 let sc=freshSc();
 function clockStr(){const s=Math.floor(curElapsed()/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
 function curElapsed(){return sc.elapsed+(sc.phase==='rec'&&!sc.paused&&sc.t0?Date.now()-sc.t0:0);}
@@ -1724,7 +1731,7 @@ function escSelect(){
   const next=mine.find(a=>a.start+a.dur*MIN>now)||mine[0];
   const drafts=S.notes.filter(n=>n.status==='Borrador'&&n.proId===me);
   const badgeFor=p=>{const b=protectBlock(p);return b?`<span class="badge danger">${ICO('lock',12)}${isMinor(p)?'Menor: bloqueado':'Capacidad: bloqueado'}</span>`:cons(p,'escriba')?'<span class="badge success"><i class="d"></i>Escriba: consentimiento registrado</span>':'<span class="badge warning"><i class="d"></i>Escriba: sin consentimiento</span>';};
-  $('#main').innerHTML=pageH('Sesión y escriba',`${esc(R().name)} · la IA propone, usted decide y firma`,`<button class="btn ghost" onclick="howScribe(this)">${ICO('info')}Cómo funciona el escriba</button>`)+stepsBar('select')+
+  $('#main').innerHTML=pageH('Sesión y escriba',`${esc(R().name)} · la IA propone, usted decide y firma`,`<button class="btn ghost" onclick="howScribe(this)">${ICO('info')}Cómo funciona el escriba</button><button class="btn primary" onclick="primeraConsulta()">${ICO('mic')}Primera consulta (paciente nuevo)</button>`)+stepsBar('select')+
   (drafts.length?`<section class="panel" style="margin-bottom:24px"><div class="panel-h">${AIG(14)}<h2>Borradores pendientes de firma</h2><span class="count ai">${drafts.length}</span></div>${drafts.map(n=>`<div class="row" style="padding:10px 16px;border-bottom:1px solid var(--divider)"><span class="sp"><b style="font-weight:500">${esc(pat(n.patientId).name)}</b> <span class="meta">· generado ${rel(n.createdAt)} por el Escriba</span></span><button class="btn sm primary" onclick="openDraft('${n.id}')">Revisar y firmar</button></div>`).join('')}</section>`:'')+
   (next?(()=>{const p=pat(next.patientId);return `<section class="panel" style="margin-bottom:24px"><div class="panel-b row" style="gap:16px">${avatar(p.name,proSlot(pro(p.proId)),40)}<div class="sp"><div class="overline">Siguiente sesión</div><div style="font-size:16px;font-weight:600;margin-top:2px">${esc(p.name)}</div><div class="meta">${relDay(next.start)} · ${fTime(next.start)}–${fTime(next.start+next.dur*MIN)} · ${esc(next.type)} · ${esc(pro(next.proId).room)}</div><div class="row" style="margin-top:6px">${badgeFor(p)}${next.type==='Terapia de grupo'?'<span class="badge warning">Grupo: consentimiento de todos</span>':''}</div></div><button class="btn primary lg" onclick="prepSesion('${next.id}')">${ICO('mic')}Preparar sesión</button></div></section>`;})():'')+
   `<section class="panel"><div class="panel-h"><h2>Citas de hoy y mañana</h2></div>${mine.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">Fecha</th><th>Paciente</th><th>Tipo</th><th>Escriba</th><th></th></tr></thead><tbody>${mine.map(a=>{const p=pat(a.patientId);return `<tr><td class="num"><time>${relDay(a.start)} ${fTime(a.start)}</time></td><td class="main">${esc(p.name)}</td><td>${esc(a.type)}</td><td>${badgeFor(p)}</td><td style="text-align:right"><button class="btn sm" onclick="prepSesion('${a.id}')">Abrir sesión</button></td></tr>`;}).join('')}</tbody></table></div>`:emptyState('calendar','Sin citas hoy ni mañana','Las citas aparecen aquí cuando están en su agenda.',`<button class="btn sm" onclick="go('agenda')">Ver agenda</button>`)}</section>`;
@@ -1760,6 +1767,10 @@ function escConsent(){
      <fieldset style="border:0;padding:0;margin:8px 0 0"><legend class="lbl-t">¿Hay otras personas presentes en la sala?</legend><div class="row" role="radiogroup">${[['no','No'],['si','Sí']].map(([v,l])=>`<label class="check" style="min-height:32px"><input type="radio" name="oth" value="${v}" ${f.others===v?'checked':''} onchange="sc.form.others='${v}';escConsent()">${l}</label>`).join('')}</div>
       ${f.others==='si'?`<div class="stack" style="margin:4px 0 8px">${f.people.map((x,i)=>`<div class="row nw"><label class="sr-only" for="pp-${i}">Nombre de la persona ${i+1}</label><input class="input" id="pp-${i}" placeholder="Nombre (familiar, intérprete…)" value="${esc(x.n)}" onchange="sc.form.people[${i}].n=this.value;escConsent()"><label class="check" style="min-height:32px;white-space:nowrap"><input type="checkbox" ${x.ok?'checked':''} onchange="sc.form.people[${i}].ok=this.checked;escConsent()">Consiente</label><button class="btn ghost icon sm" aria-label="Quitar persona" onclick="sc.form.people.splice(${i},1);escConsent()">${ICO('x',14)}</button></div>`).join('')}<button class="btn sm ghost" onclick="sc.form.people.push({n:'',ok:false});escConsent()">${ICO('plus',14)}Añadir persona</button></div>`:''}</fieldset>
      <hr class="divider">
+     <fieldset style="border:0;padding:0;margin:0"><legend class="lbl-t">Fuente de audio del escriba</legend><div class="stack" style="gap:2px" role="radiogroup">${Object.entries(ASR_SRC).map(([k,l])=>`<label class="check" style="min-height:30px"><input type="radio" name="asrsrc" value="${k}" ${sc.asrSrc===k?'checked':''} onchange="sc.asrSrc=ASR_PREF.src='${k}';escConsent()">${l}${k==='tab'?' <span class="badge ai">Recomendado para probar</span>':''}</label>`).join('')}</div>
+      ${sc.asrSrc!=='demo'?`<div class="row" style="margin-top:6px"><label class="lbl-t" for="asr-lang" style="margin:0">Idioma</label><select class="input" id="asr-lang" style="width:auto" onchange="sc.asrLang=ASR_PREF.lang=this.value">${Object.entries(ASR_LANG).map(([k,v])=>`<option value="${k}" ${sc.asrLang===k?'selected':''}>${v}</option>`).join('')}</select></div>
+      <div class="banner neutral" style="margin-top:8px">${ICO('info',14)}<span>Transcripción <b>real</b> con Whisper en este equipo: el audio no sale del dispositivo.${sc.asrSrc==='tab'?' Al iniciar, elija la pestaña de YouTube y active «Compartir también el audio de la pestaña».':''} Prototipo: nunca con una consulta real.</span></div>`:''}</fieldset>
+     <hr class="divider">
      <div class="overline">Confirmaciones en esta sesión · ninguna premarcada</div>
      ${cb('cf1',f.conf,!!blk||!cons(p,'escriba'),'He informado al paciente, hoy y en esta sala, de que la sesión se transcribirá, qué se hará con ella y que puede negarse o detenerla sin consecuencias. El paciente ha aceptado.','',"sc.form.conf=this.checked;escConsent()")}
      ${cb('cf2',f.audio&&audOK,!audOK,'Conservar el audio 30 días para revisión',audOK?'':' <span class="badge warning">Sin consentimiento de audio</span>',"sc.form.audio=this.checked")}
@@ -1778,6 +1789,9 @@ function iniciarGrab(){const a=appt(sc.apptId),p=pat(a.patientId);if(consentMiss
   sc.keepAudio=!!($('#cf2')&&$('#cf2').checked);sc.sup=!!($('#cf3')&&$('#cf3').checked);sc.copilot=S.vision&&!!($('#cf4')&&$('#cf4').checked);sc.copList=[];
   audit('Consentimiento confirmado en sesión',`Escriba · ${p.name}${sc.keepAudio?' · con audio 30 días':''}${sc.sup?' · supervisión':''}${sc.form.others==='si'?' · '+sc.form.people.length+' persona(s) presente(s) con consentimiento':''} · doc. ${DOC_VER} ${p.lang}`,{kind:'consentimiento',patientId:p.id});
   audit('Grabación iniciada (clic humano)',p.name,{kind:'sesion',patientId:p.id});
+  if(sc.asrSrc&&sc.asrSrc!=='demo'){sc.real=true;sc.script=[];sc.i=0;sc.live={facts:[],motivos:[],risk:null,appt:null,tasks:[]};asrEnsure();
+    asrCapture(sc.asrSrc).then(()=>{sc.phase='rec';sc.t0=Date.now();sc.elapsed=0;sc.paused=false;announce('Transcripción real iniciada. Indicador visible.');escriba();renderShell();clearInterval(sc.timer);sc.timer=setInterval(recTick,250);})
+      .catch(err=>{asrStop();sc.real=false;audit('Captura de audio no iniciada',String(err&&err.message||err).slice(0,120),{kind:'sesion',patientId:p.id});toast({kind:'warning',title:'No se pudo iniciar el audio',desc:String(err&&err.message||err).replace(/^NotAllowedError.*$/,'Permiso denegado o captura cancelada.').slice(0,160)});});return;}
   sc.phase='rec';sc.t0=Date.now();sc.elapsed=0;sc.paused=false;sc.script=guion(p);sc.i=0;announce('Grabación iniciada. Indicador visible.');escriba();renderShell();
   clearInterval(sc.timer);sc.timer=setInterval(recTick,250);}
 function recTick(){if(sc.phase!=='rec')return;const t=clockStr();$$('[data-clock]').forEach(e=>e.textContent=t);const c=$('#rec-clock');if(c)c.textContent=t;
@@ -1787,21 +1801,22 @@ function escRec(){const a=appt(sc.apptId),p=pat(a.patientId);
   `<div class="recbar ${sc.paused?'paused':''}" role="region" aria-label="Estado de la grabación"><span class="rec-dot" aria-hidden="true"></span><span role="status" style="font-size:13px;font-weight:600">${sc.paused?'En pausa':'Transcribiendo'}</span><span class="meta" style="color:rgba(247,245,241,.7)">${esc(p.name)} · indicador visible también en la sala</span><span class="sp"></span><span class="clock" id="rec-clock" aria-live="off">${clockStr()}</span>
     <button class="btn inv sm" onclick="pausa()" title="Ctrl+Mayús+P">${ICO(sc.paused?'play':'pause',14)}${sc.paused?'Reanudar':'Pausar'}</button><button class="btn white sm" onclick="detener()" title="Ctrl+Mayús+S">${ICO('stop',14)}Detener y revisar</button></div>
   <div class="g" style="grid-template-columns:minmax(0,1fr) 360px">
-   <section class="panel"><div class="panel-h"><h2>Transcripción en vivo</h2><span class="meta">simulada · ASR auto-alojado en CH</span></div><div class="turns" id="turns" style="max-height:52vh;overflow:auto"></div></section>
-   <aside class="stack">${sc.copilot?`<section class="panel"><div class="panel-h">${AIG(14)}<h2>Copiloto</h2><span class="sp"></span><span class="vision-flag">Visión 2027 · no certificado</span></div><div class="panel-b stack" id="cop"></div><div class="panel-f meta">Demostración de visión: requiere evaluación MepV. Solo visible para el terapeuta; sugerencias efímeras basadas en guías; el criterio clínico es suyo.</div></section>`:''}
+   <section class="panel"><div class="panel-h"><h2>Transcripción en vivo</h2>${sc.real?`<span class="asr-meter" id="asr-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="meta">${esc(ASR_SRC[sc.asrSrc])}</span>`:'<span class="meta">simulada · ASR auto-alojado en CH</span>'}</div>${sc.real?'<div class="asr-st" id="asr-st" role="status"></div>':''}<div class="turns" id="turns" style="max-height:52vh;overflow:auto"></div></section>
+   <aside class="stack">${sc.real?`<section class="panel"><div class="panel-h">${AIG(14)}<h2>Lo que la IA está entendiendo</h2></div><div class="panel-b stack" id="live"></div></section>`:''}${sc.copilot?`<section class="panel"><div class="panel-h">${AIG(14)}<h2>Copiloto</h2><span class="sp"></span><span class="vision-flag">Visión 2027 · no certificado</span></div><div class="panel-b stack" id="cop"></div><div class="panel-f meta">Demostración de visión: requiere evaluación MepV. Solo visible para el terapeuta; sugerencias efímeras basadas en guías; el criterio clínico es suyo.</div></section>`:''}
     <section class="panel"><div class="panel-h">${ICO('shield',14)}<h2>Qué se está capturando</h2></div><div class="panel-b"><dl class="def" style="grid-template-columns:110px 1fr"><dt>Transcripción</dt><dd>Sí, se borra al firmar</dd><dt>Audio</dt><dd>${sc.keepAudio?'Se conserva 30 días (consentimiento específico)':'Se borra al firmar'}</dd><dt>Supervisión</dt><dd>${sc.sup?'Sí, seudonimizada tras la firma':'No'}</dd><dt>Copiloto</dt><dd>${sc.copilot?'Demostración de visión':'Fuera del MVP'}</dd><dt>Personas</dt><dd>${sc.form.others==='si'?sc.form.people.map(x=>esc(x.n)).join(', ')+' (consienten)':'Solo terapeuta y paciente'}</dd></dl></div></section></aside></div>`;
-  paintTurns();paintCop();}
-function paintTurns(){const t=$('#turns');if(!t)return;const atBottom=t.scrollTop+t.clientHeight>=t.scrollHeight-40;t.innerHTML=sc.lines.map(l=>`<div class="turn ${l[0]==='P'?'p':''}"><div class="overline">${l[0]==='T'?'Terapeuta':'Paciente'}</div><p>${esc(l[1])}</p></div>`).join('')||'<p class="meta" style="padding:16px">Escuchando…</p>';if(atBottom)t.scrollTop=t.scrollHeight;}
+  paintTurns();paintCop();paintAsrStatus();paintLive();}
+function paintTurns(){const t=$('#turns');if(!t)return;const atBottom=t.scrollTop+t.clientHeight>=t.scrollHeight-40;t.innerHTML=sc.lines.map((l,i)=>`<div class="turn ${l[0]==='P'?'p':''}"><div class="overline">${l[0]==='T'?'Terapeuta':'Paciente'}${l[2]&&l[2].est?` <span class="t3" style="text-transform:none;letter-spacing:0">· ${clockOf(l)}${l[2].fixed?'':' · estimado'}</span> <button class="linkbtn" style="font-size:11px;text-transform:none;letter-spacing:0" onclick="swapSpk(${i})" title="Corregir quién habla">cambiar</button>`:''}</div><p>${esc(l[1])}</p></div>`).join('')||`<p class="meta" style="padding:16px">${sc.real?'Escuchando… el texto aparece unos segundos después de cada frase.':'Escuchando…'}</p>`;if(atBottom)t.scrollTop=t.scrollHeight;}
 const COP=[[/despierto|durmiendo mal/,'Sueño','Valorar psicoeducación en higiene del sueño y control de estímulos.'],[/siempre pienso que todo va a salir mal/,'Distorsión cognitiva','Posible catastrofización: oportunidad de descubrimiento guiado («¿Qué evidencia tienes a favor y en contra?»).'],[/te propongo/,'Tarea','Tarea acordada. Sugerencia: pedir al paciente que la resuma con sus palabras.'],[/nos vemos/,'Cierre','Antes de cerrar: pedir retroalimentación («¿Qué te llevas de hoy?»).']];
 function copiloto(l){const n=norm(l[1]);COP.forEach(([re,cat,s])=>{if(re.test(n)&&!sc.copList.some(x=>x.s===s))sc.copList.unshift({cat,s,st:''});});
   if(/nos vemos/.test(n)&&!sc.lines.some(x=>/suicid|hacerte dano|riesgo|seguridad/.test(norm(x[1]))))sc.copList.unshift({cat:'Riesgo',s:'El riesgo no se ha explorado en esta sesión: valore si está clínicamente indicado.',st:'',warn:true});paintCop();}
 function paintCop(){const c=$('#cop');if(!c)return;c.innerHTML=sc.copList.filter(x=>x.st!=='x').slice(0,5).map((x,i)=>`<div class="ai-card compact"><div class="ai-h">${AIG(12)}<span class="overline">Sugerencia del copiloto</span><span class="badge ${x.warn?'warning':''}">${esc(x.cat)}</span></div><div class="ai-body">${esc(x.s)}</div><div class="acts" style="margin-top:8px"><button class="btn ghost sm" onclick="sc.copList[${i}].st='u';this.textContent='Marcada como útil'">Útil</button><button class="btn ghost sm" onclick="sc.copList[${i}].st='x';paintCop()">Descartar</button></div></div>`).join('')||'<p class="meta">Escuchando… sin sugerencias por ahora.</p>';}
 function pausa(){if(sc.phase!=='rec')return;if(sc.paused){sc.t0=Date.now();sc.paused=false;}else{sc.elapsed+=Date.now()-sc.t0;sc.paused=true;}audit(sc.paused?'Grabación pausada':'Grabación reanudada',pat(appt(sc.apptId).patientId).name,{kind:'sesion',patientId:appt(sc.apptId).patientId});if(view==='escriba')escriba();renderShell();}
 async function detener(){if(sc.phase!=='rec')return;clearInterval(sc.timer);sc.elapsed=curElapsed();const a=appt(sc.apptId),p=pat(a.patientId);
-  if(sc.i<sc.script.length){sc.lines.push(...sc.script.slice(sc.i));sc.i=sc.script.length;} // completa el guion de la demo
+  if(sc.real){asrFlush(true);asrStop();const t0=Date.now();if(asrPending()&&ASR.state!=='error')toast({kind:'info',title:'Terminando de transcribir',desc:'Procesando los últimos fragmentos…'});while(asrPending()&&ASR.state!=='error'&&Date.now()-t0<45000)await sleep(300);}
+  else if(sc.i<sc.script.length){sc.lines.push(...sc.script.slice(sc.i));sc.i=sc.script.length;} // completa el guion de la demo
   audit('Grabación detenida',p.name,{kind:'sesion',patientId:p.id});sc.phase='gen';if(view!=='escriba')go('escriba');else escriba();renderShell();
   for(let i=1;i<=4;i++){await sleep(REDUCED?120:480);sc.genStep=i;if(sc.phase==='gen'&&view==='escriba')escGen();}
-  sc.sections=buildDraft(sc.lines);sc.agreements=detectAgreements(a,p);
+  sc.sections=sc.real?buildDraftLive():buildDraft(sc.lines);sc.agreements=sc.real?(sc.live&&sc.live.appt&&!sc.live.appt.created&&!sc.live.appt.rejected&&sc.live.appt.confirmed?(()=>{const ap=sc.live.appt;const pr=propNew({kind:'nextAppt',agent:'ESC',via:'AGD',level:'L1',channel:'session',title:'Próxima cita acordada en sesión',body:`En la sesión con ${p.name} se acordó «${ap.quote}» y el paciente lo confirmó. Propongo la cita ${fLong(ap.start)} ${fTime(ap.start)}–${fTime(ap.start+ap.dur*MIN)} con ${pro(a.proId).name}.`,why:`Frase transcrita en el minuto ${clockOf(sc.lines[ap.i])}.`,data:{patientId:p.id,proId:a.proId,start:ap.start,dur:ap.dur,type:'Seguimiento'},approvers:'clin'});guardCreate(pr);return [pr.id];})():[]):detectAgreements(a,p);
   const run=runNew('ESC','sesion.grabacion_detenida',`Sesión ${p.name} detenida por ${R().name}`);
   runStep(run,'reason','Transcripción recibida. Seudonimizo antes de llamar al modelo clínico en Suiza.',{llm:`Transcripción de [PAC_1] con [PRO_1], fecha D+0. ${sc.lines.length} turnos.`});
   runStep(run,'guard',null,{v:'ok',pol:['POL-DAT-01','POL-DAT-02'],text:'Clase C3 → endpoint in-region CH (auto-alojado). Seudonimización sin PII residual.'});
@@ -1833,7 +1848,7 @@ function escReview(){const a=appt(sc.apptId),p=pat(a.patientId);const ai=sc.noAI
   const sec={S:'Subjetivo',O:'Objetivo',A:'Análisis',P:'Plan'},ph={S:'Lo que refiere el paciente',O:'Complete: estado mental, afecto, riesgo',A:'Complete: valoración clínica del profesional',P:'Plan y tareas'};
   const ed=k=>`<div class="soap-sec"><div class="row"><span class="overline">${k} · ${sec[k]}</span><span class="sp"></span>${ai&&sc.sections[k].length?`<button class="btn ghost sm" onclick="acceptSec('${k}')">Aceptar sección</button>`:''}</div>
     <div class="soap-ed" id="soap-${k}" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Sección ${sec[k]}" data-ph="${ph[k]}" aria-describedby="soap-${k}-e" oninput="soapInput(this)">${sc.sections[k].map(s=>ai?`<mark class="ai-span" tabindex="0" data-o="${esc(s)}" title="Generado por IA. Doble clic o Enter para aceptar; edítelo para corregir.">${esc(s)}</mark>`:esc(s)).join(' ')}</div><span id="soap-${k}-e"></span></div>`;
-  const tabs=[['acuerdos','Acuerdos'],['trans','Transcripción'],...(sc.sup?[['retro','Retroalimentación']]:[])];sc.rtab=sc.rtab||'acuerdos';
+  const tabs=[...(sc.real?[['perfil','Perfil']]:[]),['acuerdos','Acuerdos'],['trans','Transcripción'],...(sc.sup?[['retro','Retroalimentación']]:[])];sc.rtab=sc.rtab||(sc.real?'perfil':'acuerdos');
   $('#main').innerHTML=pageH(`Revisión · ${esc(p.name)}`,`${esc(a.type)} · ${fDT(a.start)}`)+stepsBar('review')+
   `<div class="g" style="grid-template-columns:minmax(0,1fr) minmax(300px,360px);align-items:start">
    <section class="panel"><div class="panel-h"><h2>Nota SOAP</h2>${ai?aiBadge('Borrador IA'):'<span class="badge">Sin escriba</span>'}<span class="sp"></span><span class="meta" id="ai-count" aria-live="polite"></span>${ai?`<button class="btn sm" onclick="acceptAll()">Aceptar todo</button>`:''}</div>
@@ -1849,7 +1864,13 @@ function escReview(){const a=appt(sc.apptId),p=pat(a.patientId);const ai=sc.noAI
   updCount();paintRTab();}
 function paintRTab(){const box=$('#rtp');if(!box)return;$$('[id^=rt-]').forEach(t=>{const on=t.id==='rt-'+sc.rtab;t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1;});box.setAttribute('aria-labelledby','rt-'+sc.rtab);
   if(sc.rtab==='acuerdos'){const ps=sc.agreements.map(id=>S.proposals.find(x=>x.id===id)).filter(Boolean);
-    box.innerHTML=(ps.map(p=>propCard(p)).join('')||'<p class="meta">No se detectaron acuerdos de cita.</p>')+(sc.lines.some(l=>/te propongo/.test(norm(l[1])))?`<div class="ai-card compact" style="margin-top:12px"><div class="ai-h">${AIG(12)}<span class="overline">Tarea detectada</span></div><div class="ai-body">Respiración diaria y registro de pensamientos al menos 4 veces por semana. Incluida en el plan (P) de la nota.</div><div class="prov">Generado por Escriba · se añade al grafo al firmar</div></div>`:'');}
+    const done=sc.real&&sc.live&&sc.live.appt&&sc.live.appt.created?`<div class="banner success" style="margin-bottom:12px">${ICO('checkc',14)}<span>Cita agendada durante la sesión: <b>${fLong(sc.live.appt.start)} · ${fTime(sc.live.appt.start)}</b>. <button class="linkbtn" onclick="go('agenda')">Ver en la agenda</button></span></div>`:'';
+    box.innerHTML=done+(ps.map(p=>propCard(p)).join('')||(done?'':'<p class="meta">No se detectaron acuerdos de cita.</p>'))+(!sc.real&&sc.lines.some(l=>/te propongo/.test(norm(l[1])))?`<div class="ai-card compact" style="margin-top:12px"><div class="ai-h">${AIG(12)}<span class="overline">Tarea detectada</span></div><div class="ai-body">Respiración diaria y registro de pensamientos al menos 4 veces por semana. Incluida en el plan (P) de la nota.</div><div class="prov">Generado por Escriba · se añade al grafo al firmar</div></div>`:'');}
+  else if(sc.rtab==='perfil'){const L=sc.live||{facts:[],motivos:[]};const p=pat(appt(sc.apptId).patientId);
+    box.innerHTML=`<p class="meta" style="margin-top:0">Datos que el escriba entendió en la conversación. Revíselos: solo pasan a la ficha de <b>${esc(p.name)}</b> si los aprueba.</p>
+     ${L.facts.length?`<dl class="def" style="grid-template-columns:120px 1fr">${L.facts.map(f=>`<dt>${esc(f.label)}</dt><dd>${esc(f.value)}<div class="meta" style="font-size:12px">«${esc(f.quote.slice(0,100))}»</div></dd>`).join('')}</dl>`:'<p class="meta">No se detectaron datos personales.</p>'}
+     ${L.motivos.length?`<div class="overline" style="margin:12px 0 6px">Motivo y síntomas</div><div class="row" style="gap:6px;flex-wrap:wrap">${L.motivos.map(x=>`<span class="badge ai" title="«${esc(x.quote)}»">${esc(x.l)}</span>`).join('')}</div>`:''}
+     <div style="margin-top:16px">${sc.profileApplied?`<div class="banner success">${ICO('checkc',14)}<span>Guardado en la ficha. <button class="linkbtn" onclick="openPatient('${p.id}','resumen')">Abrir ficha</button></span></div>`:`<button class="btn primary" ${L.facts.length||L.motivos.length?'':'disabled'} onclick="applyProfile()">${ICO('check',14)}Aprobar y guardar en la ficha</button>`}</div>`;}
   else if(sc.rtab==='trans')box.innerHTML=`<div style="max-height:60vh;overflow:auto;margin:-16px">${sc.lines.map(l=>`<div class="turn ${l[0]==='P'?'p':''}"><div class="overline">${l[0]==='T'?'Terapeuta':'Paciente'}</div><p style="font-size:13px;line-height:20px">${esc(l[1])}</p></div>`).join('')||'<p class="meta" style="padding:16px">Sin transcripción.</p>'}</div><p class="meta" style="margin-top:20px">Se borra al firmar (política de retención).</p>`;
   else box.innerHTML=`<div class="banner info">${ICO('lock')}<span>Retroalimentación <b>privada para usted</b>. El agente de Supervisión analizará la sesión seudonimizada <b>después de la firma</b>; toda observación queda pendiente de revisión por su supervisor. Dirección solo verá agregados.</span></div>`;}
 function soapInput(el){$$('mark.ai-span',el).forEach(m=>{if(m.textContent!==m.dataset.o)unwrap(m);});el.removeAttribute('aria-invalid');const e=$('#'+el.id+'-e');if(e)e.innerHTML='';updCount();}
@@ -1911,6 +1932,173 @@ function analizarSesion(a){const T=sc.lines.filter(l=>l[0]==='T').map(l=>l[1]),P
   runStep(run,'result',flags.length+' observaciones registradas como hipótesis pendientes para el supervisor.');runEnd(run);
   S.tasks.push({id:uid('t'),queue:'supervisor',title:`1 análisis pendiente de revisión (${pro(a.proId).name})`,ts:Date.now(),done:false,by:'Agente de Supervisión'});
   audit('Análisis de supervisión generado (pendiente de revisión)',`${pro(a.proId).name} · ${an.pac}`,{actorType:'agent',actor:'Agente SUP (L0)',kind:'agente',runId:run.id});agentLast('SUP','1 análisis pendiente de revisión (Dr. Frei)',run.id);save();return an;}
+
+/* ============================ Escriba real: transcripción local con Whisper ============================
+   El audio se procesa en este equipo (Whisper en el navegador, WebGPU o WASM). Ningún audio ni texto sale del
+   dispositivo; solo se descarga una vez el modelo público (pesos) desde un CDN. Coherente con P3 (datos en Suiza):
+   en producción el mismo modelo corre en el servidor suizo. La extracción de perfil y citas es por reglas, trazable
+   a la frase de la transcripción, y todo queda como propuesta hasta que el profesional lo aprueba (P2). */
+const ASR_SRC={demo:'Guion de demostración (simulado)',tab:'Audio de otra pestaña (p. ej. un vídeo de YouTube)',mic:'Micrófono de este equipo',file:'Consulta de ejemplo (audio real de prueba)'};
+const ASR_LANG={auto:'Detectar automáticamente',ES:'Español',DE:'Deutsch',FR:'Français',IT:'Italiano',EN:'English'};
+const ASR_WL={ES:'spanish',DE:'german',FR:'french',IT:'italian',EN:'english'};
+const ASR_SAMPLE='audio/consulta_ejemplo.mp3';
+const ASR={worker:null,state:'idle',device:'',progress:0,err:'',queue:[],busy:false,seq:0,ctx:null,stream:null,node:null,proc:null,el:null,buf:[],len:0,sil:0,voiced:0,level:0};
+const ASR_WORKER_SRC=`
+import {pipeline,env} from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1';
+env.allowLocalModels=false;
+let asr=null;
+async function load(model,webgpu){
+  const prog=p=>{if(p.status==='progress'&&p.total)self.postMessage({type:'progress',file:p.file,loaded:p.loaded,total:p.total});};
+  if(webgpu){try{asr=await pipeline('automatic-speech-recognition',model,{device:'webgpu',dtype:{encoder_model:'fp32',decoder_model_merged:'q4'},progress_callback:prog});return 'webgpu';}catch(e){}}
+  asr=await pipeline('automatic-speech-recognition',model,{device:'wasm',dtype:'q8',progress_callback:prog});return 'wasm';}
+self.onmessage=async e=>{const m=e.data;
+  if(m.type==='load'){try{const d=await load(m.model,m.webgpu);self.postMessage({type:'ready',device:d});}catch(err){self.postMessage({type:'error',error:String(err&&err.message||err)});}}
+  if(m.type==='run'){try{const o={task:'transcribe',chunk_length_s:30};if(m.lang)o.language=m.lang;const out=await asr(m.audio,o);self.postMessage({type:'text',id:m.id,text:(out.text||'').trim(),t:m.t});}
+    catch(err){self.postMessage({type:'text',id:m.id,text:'',t:m.t,err:String(err&&err.message||err)});}}
+};`;
+function asrEnsure(){if(ASR.state==='ready'||ASR.state==='loading')return;
+  try{ASR.worker=new Worker(URL.createObjectURL(new Blob([ASR_WORKER_SRC],{type:'text/javascript'})),{type:'module'});}
+  catch(e){ASR.state='error';ASR.err='Este navegador no permite el motor local de transcripción.';paintAsrStatus();return;}
+  ASR.state='loading';ASR.files={};paintAsrStatus();
+  ASR.worker.onmessage=e=>{const m=e.data;
+    if(m.type==='progress'){ASR.files[m.file]=[m.loaded,m.total];const v=Object.values(ASR.files);ASR.progress=Math.round(v.reduce((s,x)=>s+x[0],0)/Math.max(1,v.reduce((s,x)=>s+x[1],0))*100);paintAsrStatus();}
+    if(m.type==='ready'){ASR.state='ready';ASR.device=m.device;audit('Motor de transcripción local listo',`Whisper · ${m.device==='webgpu'?'GPU':'CPU'} · en este equipo`,{kind:'sesion'});paintAsrStatus();asrPump();}
+    if(m.type==='error'){ASR.state='error';ASR.err=m.error;paintAsrStatus();toast({kind:'danger',title:'No se pudo cargar el motor de transcripción',desc:'Revise la conexión (solo se descarga el modelo) o use el guion de demostración.'});}
+    if(m.type==='text'){ASR.busy=false;asrResult(m);asrPump();}};
+  ASR.worker.postMessage({type:'load',model:'onnx-community/whisper-base',webgpu:!!navigator.gpu});}
+function asrPump(){if(ASR.state!=='ready'||ASR.busy||!ASR.queue.length)return;const j=ASR.queue.shift();ASR.busy=true;ASR.worker.postMessage({type:'run',...j},[j.audio.buffer]);paintAsrStatus();}
+function asrPending(){return ASR.queue.length+(ASR.busy?1:0);}
+async function asrCapture(kind){
+  const ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:16000});ASR.ctx=ctx;let node;
+  if(kind==='mic'){ASR.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});node=ctx.createMediaStreamSource(ASR.stream);}
+  else if(kind==='tab'){if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia)throw new Error('Este dispositivo no puede capturar el audio de otra pestaña. Use el micrófono.');
+    ASR.stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{suppressLocalAudioPlayback:false},systemAudio:'include',selfBrowserSurface:'exclude',preferCurrentTab:false});
+    const at=ASR.stream.getAudioTracks();if(!at.length){ASR.stream.getTracks().forEach(t=>t.stop());throw new Error('No se compartió audio. Elija la pestaña de YouTube y active «Compartir también el audio de la pestaña».');}
+    ASR.stream.getVideoTracks().forEach(t=>t.addEventListener('ended',()=>{if(sc.phase==='rec')toast({kind:'warning',title:'Se dejó de compartir la pestaña',desc:'La transcripción se detuvo. Pulse «Detener y revisar».'});}));
+    node=ctx.createMediaStreamSource(new MediaStream(at));}
+  else{const el=new Audio(ASR_SAMPLE);el.crossOrigin='anonymous';ASR.el=el;node=ctx.createMediaElementSource(el);node.connect(ctx.destination);
+    el.addEventListener('ended',()=>{asrFlush(true);if(sc.phase==='rec')toast({kind:'info',title:'Fin del audio de ejemplo',desc:'Cuando termine de procesar, pulse «Detener y revisar».'});});await el.play();}
+  const proc=ctx.createScriptProcessor(4096,1,1);ASR.proc=proc;ASR.node=node;node.connect(proc);proc.connect(ctx.destination);
+  ASR.buf=[];ASR.len=0;ASR.sil=0;ASR.voiced=0;ASR.noise=0.004;
+  proc.onaudioprocess=e=>{if(sc.phase!=='rec'||sc.paused)return;const x=e.inputBuffer.getChannelData(0);let s=0;for(let i=0;i<x.length;i++)s+=x[i]*x[i];const rms=Math.sqrt(s/x.length);
+    ASR.level=Math.min(1,rms*12);const thr=Math.max(0.008,ASR.noise*2.5);const loud=rms>thr;if(!loud)ASR.noise=ASR.noise*0.95+rms*0.05;
+    if(!ASR.len&&!loud)return; // no empezar segmentos con silencio
+    ASR.buf.push(new Float32Array(x));ASR.len+=x.length;if(loud){ASR.voiced+=x.length;ASR.sil=0;}else ASR.sil+=x.length;
+    const sr=ctx.sampleRate,dur=ASR.len/sr;if((dur>2.5&&ASR.sil/sr>0.55)||dur>14)asrFlush(false);
+    const m=$('#asr-meter');if(m)m.style.setProperty('--lv',ASR.level.toFixed(2));};
+  if(ctx.state==='suspended')await ctx.resume();}
+function asrFlush(force){const sr=ASR.ctx?ASR.ctx.sampleRate:16000;if(!ASR.len||ASR.voiced/sr<0.45){ASR.buf=[];ASR.len=0;ASR.voiced=0;ASR.sil=0;return;}
+  const a=new Float32Array(ASR.len);let o=0;ASR.buf.forEach(b=>{a.set(b,o);o+=b.length;});ASR.buf=[];ASR.len=0;ASR.voiced=0;ASR.sil=0;
+  const L=sc.asrLang&&sc.asrLang!=='auto'?ASR_WL[sc.asrLang]:null;ASR.queue.push({id:++ASR.seq,audio:a,lang:L,t:curElapsed()});asrPump();paintAsrStatus();}
+function asrStop(){try{if(ASR.proc){ASR.proc.onaudioprocess=null;ASR.proc.disconnect();}if(ASR.node)ASR.node.disconnect();}catch(e){}
+  if(ASR.stream)ASR.stream.getTracks().forEach(t=>t.stop());if(ASR.el){ASR.el.pause();}if(ASR.ctx)ASR.ctx.close().catch(()=>{});ASR.stream=ASR.ctx=ASR.proc=ASR.node=ASR.el=null;}
+const ASR_HALLU=/amara\.org|subt[ií]tulos (realizados|por)|gracias por (ver|su atenci)|suscr[ií]b|^\W*(m[uú]sica|\[.*\]|\(.*\))\W*$|untertitel|sous-titr|thanks for watching/i;
+function asrResult(m){if(m.err){console.warn('ASR',m.err);return;}let t=(m.text||'').replace(/\s+/g,' ').trim();if(t.length<2||ASR_HALLU.test(t))return;
+  const last=sc.lines[sc.lines.length-1];if(last&&norm(last[1])===norm(t))return;
+  const who=guessSpk(t,last&&last[0]);sc.lines.push([who,t,{t:m.t,est:true}]);liveExtract(sc.lines.length-1);paintTurns();paintLive();}
+/* Quién habla: estimación por señales del discurso; el profesional puede corregirla con un clic. */
+function guessSpk(t,prev){const n=norm(t);let T=0,P=0;
+  if(/\?|¿/.test(t))T+=2;if(/\b(cuentame|cuenteme|te propongo|le propongo|vamos a trabajar|como te sientes|como se siente|que te trae|que le trae|entiendo|me parece importante|para la proxima|tarea|nos vemos|te parece|le parece|en que te puedo|en que le puedo|bienvenid)/.test(n))T+=2;
+  if(/\b(me siento|no puedo|me cuesta|tengo miedo|mi (esposa|esposo|pareja|madre|padre|jefe|hija|hijo|trabajo)|yo (no|siempre|nunca)|me pasa|me llamo|tengo \d+ anos|no duermo|me despierto)/.test(n))P+=2;
+  if(/^(si|vale|ok|claro|perfecto|confirmado|de acuerdo|listo)\b/.test(n)&&n.length<40)P+=1;
+  const w=' '+n.replace(/[^a-z0-9 ]/g,' ')+' ';const c=re=>(w.match(re)||[]).length;
+  P+=c(/ (estoy|tengo|tuve|siento|sentia|quiero|puedo|duermo|trabajo|vivo|he pensado|me despierto|me receto|mi|yo|me) /g)*0.6;
+  T+=c(/ (estas|tienes|has|hagas|quieres|puedes|te|tu|ti|cuentame|usted|le parece) /g)*0.6;
+  if(T===P)return prev==='T'?'P':'T';return T>P?'T':'P';}
+function swapSpk(i){const l=sc.lines[i];if(!l)return;l[0]=l[0]==='T'?'P':'T';if(l[2])l[2].fixed=true;paintTurns();}
+/* ---------- Comprensión en vivo: perfil, motivo, riesgo y citas ---------- */
+const NUMW={un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
+const wnum=s=>{s=norm(s).trim();if(/^\d+$/.test(s))return +s;const p=s.split(/\s+y\s+/);let v=0;for(const w of p){if(NUMW[w]==null)return null;v+=NUMW[w];}return v;};
+const MOTIVOS=[['ansiedad','Ansiedad',/ansiedad|ansios|nervios|angusti|preocup/],['animo','Ánimo bajo',/triste|deprimid|depresion|sin ganas|vacio|llorar|lloro|desanim/],['sueno','Alteración del sueño',/dormir|duermo|insomnio|me despierto|desvelo/],['panico','Crisis de pánico',/ataque de panico|ataques de panico|me ahogo|palpitaciones|crisis de ansiedad/],['estres','Estrés laboral / agotamiento',/estres|agotad|burnout|quemad|sobrecarga|turnos/],['duelo','Duelo',/fallecio|murio|perdi a|duelo/],['pareja','Conflicto de pareja o familiar',/discut|separacion|divorci|problemas con mi (pareja|esposa|esposo|familia)/],['consumo','Consumo de sustancias',/alcohol|beber|bebo|drogas|porros|cocaina/],['alimentacion','Alimentación',/no como|como mucho|atracon|peso|vomit/],['autoestima','Autoestima',/no valgo|inutil|insegur|fracas/],['concentracion','Concentración',/concentrar|concentracion|olvido|me distraigo/],['irritabilidad','Irritabilidad',/irritab|rabia|enojo|me enfado|exploto/]];
+const MEDS=/sertralina|fluoxetina|escitalopram|citalopram|paroxetina|venlafaxina|duloxetina|mirtazapina|bupropion|trazodona|quetiapina|olanzapina|aripiprazol|litio|valproato|lamotrigina|clonazepam|alprazolam|lorazepam|diazepam|zolpidem|melatonina|metilfenidato/;
+function liveExtract(i){const L=sc.live||(sc.live={facts:[],motivos:[],risk:null,appt:null,tasks:[]});const [who,t]=sc.lines[i];const n=norm(t);const add=(k,label,value,multi)=>{if(!value)return;if(!multi&&L.facts.some(f=>f.k===k))return;if(L.facts.some(f=>f.k===k&&norm(f.value)===norm(value)))return;L.facts.push({k,label,value,quote:t,i,ok:null});};
+  let m=t.match(/(?:me llamo|mi nombre es|my name is|ich hei(?:ß|ss)e|je m'appelle|mi chiamo)\s+([A-ZÁÉÍÓÚÑÄÖÜ][\wáéíóúñäöü]+(?:\s+[A-ZÁÉÍÓÚÑÄÖÜ][\wáéíóúñäöü]+)?)/i);if(m)add('name','Nombre',m[1].replace(/[.,]$/,''));
+  m=n.match(/tengo ([a-z0-9 ]{1,22}?) anos/);if(m){const v=wnum(m[1]);if(v&&v>3&&v<100)add('age','Edad',v+' años');}
+  m=n.match(/\b(?:i am|i'm) (\d{1,2}) years|\bich bin (\d{1,2}) jahre/);if(m)add('age','Edad',(m[1]||m[2])+' años');
+  m=t.match(/(?:trabajo (?:como|de|en)|soy (?=profesor|maestr|enfermer|ingenier|abogad|medic|médic|estudiante|contador|administrativ|vendedor|cocin|camarer|disenador|diseñador|psicolog|arquitect|programador|policia|policía|empresari|funcionari))\s*([^.,;!?]{3,45})/i);if(m)add('job','Ocupación',m[1].trim());
+  m=n.match(/(estoy (?:casad[oa]|divorciad[oa]|separad[oa]|solter[oa])|vivo (?:sol[oa]|con [^,.]{2,30})|tengo (?:\d+|un|una|dos|tres|cuatro) hij[oa]s?)/);if(m)add('family','Situación familiar',tercera(m[1]),true);
+  const nj=n.replace(/\s+/g,'');m=n.match(MEDS)||nj.match(MEDS);if(m){const dose=n.match(/(\d+) ?(?:mg|miligramos)/);add('med','Medicación mencionada',m[0][0].toUpperCase()+m[0].slice(1)+(dose?' '+dose[1]+' mg':''),true);}
+  if(/(antes (?:fui|habia ido|estuve) (?:a|en) (?:terapia|un psicolog|una psicolog|el psiquiatra|psiquiatr)|ya (?:he|habia) (?:ido|estado) (?:a|en) (?:terapia|psicolog))/.test(n))add('hist','Antecedentes','Tratamiento psicológico/psiquiátrico previo');
+  if(who==='P'||!/\?/.test(t))MOTIVOS.forEach(([k,l,re])=>{if(re.test(n)&&!L.motivos.some(x=>x.k===k))L.motivos.push({k,l,quote:t,i});});
+  const rk=n.match(/(suicid|quitarme la vida|no quiero vivir|no quiero seguir viviendo|hacerme dano|me quiero morir|mejor muert|acabar con todo)/);
+  if(rk){const neg=new RegExp('\\b(no|nunca|jamas)\\b[^.]{0,25}'+rk[1]).test(n);const q=/\?|¿/.test(t);
+    if(!q){L.risk={neg,quote:t,i};if(!neg){toast({kind:'danger',title:'Posible riesgo mencionado',desc:'Valore el riesgo ahora. Protocolo de crisis: 144 · 143.'});audit('Señal de riesgo detectada en sesión (escriba)',pat(appt(sc.apptId).patientId).name,{actorType:'agent',actor:'Agente ESC',kind:'agente'});}}
+    else if(!L.risk)L.risk={asked:true,quote:t,i};}
+  if(/\b(te propongo|le propongo|de tarea|como tarea|para esta semana)\b/.test(n)&&who==='T')L.tasks.push({quote:t,i});
+  apptDetect(i);}
+function tercera(s){const r=' '+s+' ';return r.replace(/ vivo /g,' vive ').replace(/ tengo /g,' tiene ').replace(/ estoy /g,' está ').replace(/ mis /g,' sus ').replace(/ mi /g,' su ').replace(/ conmigo /g,' con él/ella ').trim().replace(/^./,c=>c.toUpperCase());}
+/* Citas habladas: «el próximo miércoles a las ocho» + confirmación («sí, confirmado») */
+function parseHora2(t){const n=norm(t).replace(/(\d)\s*(?:h|hrs?)\b/,'$1');let m=n.match(/\b(?:a las?|al|alas|sobre las?|hacia las?) (\d{1,2})(?:[:.](\d{2}))?(?: y (media|cuarto))?(?!\d| de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre))/)||n.match(/\b(\d{1,2})[:h.](\d{2})\b/);let h,mi=0;
+  if(m){h=+m[1];mi=m[2]?+m[2]:m[3]==='media'?30:m[3]==='cuarto'?15:0;}else{m=n.match(/\b(?:a las?|al|alas|sobre las?|hacia las?) (una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)(?: y (media|cuarto))?/);if(!m)return null;h=NUMW[m[1]];mi=m[2]==='media'?30:m[2]==='cuarto'?15:0;}
+  if(h>23||mi>59)return null;if(/de la tarde|de la noche|\bpm\b|p\. ?m/.test(n)&&h<12)h+=12;else if(h<7&&!/de la manana|\bam\b/.test(n))h+=12;return [h,mi];}
+function parseDia2(t){const n=norm(t),today=sod(new Date());const M=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  let m=n.match(/\b(\d{1,2}) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/);if(m){const d=new Date(today);d.setMonth(M.indexOf(m[2]),+m[1]);if(d<today)d.setFullYear(d.getFullYear()+1);return d.getTime();}
+  for(let i=0;i<7;i++){const re=new RegExp('\\b'+DIAS_N[i]+'\\b(?: (\\d{1,2})\\b)?');const mm=n.match(re);if(mm){if(mm[1]){const d=new Date(today);d.setDate(+mm[1]);if(d<today)d.setMonth(d.getMonth()+1);return d.getTime();}
+    let d=new Date(today),diff=(i-d.getDay()+7)%7||7;if(/(proxima semana|semana que viene|dentro de (una|dos) semanas?)/.test(n)&&diff<7)diff+=7;if(/dentro de dos semanas|en dos semanas|en quince dias/.test(n))diff+=7;d.setDate(d.getDate()+diff);return d.getTime();}}
+  if(/pasado manana/.test(n))return today.getTime()+2*DAY;if(/\bmanana\b/.test(n.replace(/de la manana/g,'')))return today.getTime()+DAY;
+  if(/(la )?semana que viene|proxima semana/.test(n))return today.getTime()+7*DAY;return null;}
+const CONF_RE=/\b(si|vale|ok|okay|perfecto|confirmad[oa]|confirmo|de acuerdo|listo|me parece bien|me viene bien|me va bien|genial|claro|hecho|agendad[oa]|alli estare|ahi estare)\b/;
+function apptDetect(i){const L=sc.live,[who,t]=sc.lines[i],n=norm(t);const a=appt(sc.apptId);
+  const d=parseDia2(t),h=parseHora2(t);
+  if(d&&h&&!/(la ultima vez|la semana pasada|el pasado)/.test(n)){const start=at(d,0,h[0],h[1]);if(start>Date.now()&&(!L.appt||L.appt.start!==start)){L.appt={start,dur:a?a.dur:50,quote:t,i,confirmed:false,conflict:null,created:null};
+      const c=typeof conflicto==='function'&&a?conflicto(a.proId,start,L.appt.dur):null;if(c)L.appt.conflict=pat(c.patientId).name;
+      if(CONF_RE.test(n)&&/\b(confirmad|agendad|listo)/.test(n))L.appt.confirmed=true;return;}}
+  if(L.appt&&!L.appt.confirmed&&i>L.appt.i&&i-L.appt.i<=4){if(/\bno (puedo|me viene|me va)|imposible|mejor otro/.test(n)){L.appt.rejected=true;return;}
+    if(CONF_RE.test(n)){L.appt.confirmed=true;L.appt.confQuote=t;audit('Acuerdo de cita detectado en sesión',`${fLong(L.appt.start)} ${fTime(L.appt.start)} · pendiente de aprobación del profesional`,{actorType:'agent',actor:'Agente ESC',kind:'agente',patientId:a&&a.patientId});}}}
+function agendarLive(){const L=sc.live;if(!L||!L.appt)return;const a=appt(sc.apptId),p=pat(a.patientId);if(L.appt.created){go('agenda');return;}
+  const pr=propNew({kind:'nextAppt',agent:'ESC',via:'AGD',level:'L1',channel:'session',title:'Próxima cita acordada en sesión',
+    body:`En la sesión con ${p.name} se acordó «${L.appt.quote}»${L.appt.confQuote?` y se confirmó («${L.appt.confQuote}»)`:''}. Cita ${fLong(L.appt.start)} ${fTime(L.appt.start)}–${fTime(L.appt.start+L.appt.dur*MIN)} con ${pro(a.proId).name}.`,
+    why:`Frase transcrita en el minuto ${clockOf(sc.lines[L.appt.i])} y confirmación del paciente. Aprobada por ${R().name} con un clic.`,
+    data:{patientId:p.id,proId:a.proId,start:L.appt.start,dur:L.appt.dur,type:'Seguimiento'},approvers:'clin'});guardCreate(pr);
+  propAct(pr.id,'approve').then(()=>{L.appt.created=pr.id;sc.agreements=[];paintLive();toast({kind:'success',title:'Cita agendada',desc:`${fLong(L.appt.start)} · ${fTime(L.appt.start)} · ya aparece en la agenda.`});});}
+function clockOf(l){const ms=l&&l[2]&&l[2].t||0,s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function paintAsrStatus(){const e=$('#asr-st');if(!e)return;const pend=asrPending();
+  e.innerHTML=ASR.state==='loading'?`${AIG(14)}<span>Preparando el motor de transcripción en este equipo… <b>${ASR.progress||0} %</b> <span class="meta">(solo la primera vez, ~80 MB)</span></span>`
+   :ASR.state==='error'?`${ICO('warn',14)}<span>Motor no disponible: ${esc(ASR.err).slice(0,140)}</span>`
+   :ASR.state==='ready'?`${ICO('checkc',14)}<span>Whisper local · ${ASR.device==='webgpu'?'GPU':'CPU'} · el audio no sale de este equipo${pend?` · <b>procesando ${pend} fragmento${pend>1?'s':''}…</b>`:''}</span>`:'';}
+function paintLive(){const c=$('#live');if(!c)return;const L=sc.live||{facts:[],motivos:[],tasks:[]};const a=appt(sc.apptId);
+  const fact=f=>`<div class="lv-f" title="«${esc(f.quote)}»"><span class="meta">${esc(f.label)}</span><b>${esc(f.value)}</b></div>`;
+  const ap=L.appt;
+  c.innerHTML=`${ap&&!ap.rejected?`<div class="ai-card compact lv-appt ${ap.confirmed?'ok':''}"><div class="ai-h">${ICO('calendar',14)}<span class="overline">Cita detectada</span><span class="sp"></span>${ap.created?'<span class="badge success">En la agenda</span>':ap.confirmed?'<span class="badge success">Confirmada por el paciente</span>':'<span class="badge warning">Esperando confirmación</span>'}</div>
+     <div class="ai-body"><b>${fLong(ap.start)} · ${fTime(ap.start)}</b> <span class="meta">${ap.dur} min</span><div class="meta" style="margin-top:4px">«${esc(ap.quote.slice(0,110))}»${ap.confQuote?` → «${esc(ap.confQuote.slice(0,60))}»`:''}</div>${ap.conflict?`<div class="badge danger" style="margin-top:6px">Choca con ${esc(ap.conflict)}</div>`:''}</div>
+     <div class="acts" style="margin-top:8px">${ap.created?`<button class="btn sm" onclick="go('agenda')">${ICO('calendar',14)}Ver en la agenda</button>`:`<button class="btn sm primary" ${ap.conflict?'disabled':''} onclick="agendarLive()">${ICO('check',14)}${ap.confirmed?'Agendar ahora':'Agendar igualmente'}</button><span class="meta">La IA propone; usted agenda.</span>`}</div></div>`:''}
+   ${L.risk?`<div class="banner ${L.risk.neg?'neutral':L.risk.asked?'neutral':'danger'}">${ICO(L.risk.neg||L.risk.asked?'shield':'warn',14)}<span>${L.risk.asked?'Riesgo explorado por el terapeuta.':L.risk.neg?'Riesgo explorado: el paciente lo niega.':'<b>Posible riesgo mencionado.</b> Valore ahora · 144 · 143'} <span class="meta">«${esc(L.risk.quote.slice(0,80))}»</span></span></div>`:''}
+   <div><div class="overline" style="margin-bottom:6px">Perfil que se va armando</div>${L.facts.length?`<div class="lv-grid">${L.facts.map(fact).join('')}</div>`:'<p class="meta">Escuchando… nombre, edad, ocupación, familia y medicación aparecerán aquí cuando se mencionen.</p>'}</div>
+   <div><div class="overline" style="margin-bottom:6px">Motivo de consulta y síntomas</div>${L.motivos.length?`<div class="row" style="gap:6px;flex-wrap:wrap">${L.motivos.map(x=>`<span class="badge ai" title="«${esc(x.quote)}»">${esc(x.l)}</span>`).join('')}</div>`:'<p class="meta">Sin datos todavía.</p>'}</div>
+   ${L.tasks.length?`<div><div class="overline" style="margin-bottom:6px">Tareas acordadas</div>${L.tasks.slice(-3).map(x=>`<p class="meta" style="margin:0 0 4px">«${esc(x.quote.slice(0,120))}»</p>`).join('')}</div>`:''}
+   <p class="meta" style="margin:0">Cada dato enlaza con la frase de la que sale (pase el ratón). Nada se guarda en la ficha hasta que usted lo aprueba al revisar.</p>`;}
+/* Borrador SOAP y acuerdos a partir de una transcripción real */
+function buildDraftLive(){const L=sc.live||{facts:[],motivos:[],tasks:[]};const f=k=>L.facts.filter(x=>x.k===k).map(x=>x.value);const Sx=[],O=[],P=[];
+  const who=[f('age')[0],f('job')[0]].filter(Boolean).join(', ');
+  if(L.motivos.length)Sx.push(`Consulta por ${L.motivos.map(x=>x.l.toLowerCase()).join(', ')}${who?` (${who})`:''}.`);
+  [...new Set(L.motivos.map(x=>x.quote))].slice(0,4).forEach(q=>Sx.push(`Refiere: «${q.slice(0,140)}»`));
+  if(f('family').length)Sx.push('Contexto: '+f('family').join('; ')+'.');
+  if(f('med').length)Sx.push('Medicación referida: '+f('med').join(', ')+' (verificar con el informe médico).');
+  if(f('hist').length)Sx.push('Antecedentes: '+f('hist')[0]+'.');
+  if(L.risk)O.push(L.risk.neg?'Riesgo explorado: el paciente niega ideación autolesiva (completar valoración).':L.risk.asked?'Riesgo explorado en sesión (completar valoración).':'Posible ideación de riesgo mencionada: valoración y plan de seguridad pendientes.');
+  L.tasks.slice(-2).forEach(x=>P.push('Tarea: «'+x.quote.slice(0,140)+'»'));
+  if(L.appt&&!L.appt.rejected)P.push(`Próxima cita ${fLong(L.appt.start)} ${fTime(L.appt.start)}${L.appt.created?' (agendada)':' (pendiente de aprobación en agenda)'}.`);
+  if(!Sx.length)Sx.push('Transcripción sin información clínica estructurable: complete manualmente.');
+  return {S:Sx,O,A:[],P};}
+function applyProfile(){const a=appt(sc.apptId),p=pat(a.patientId),L=sc.live;if(!L)return;const f=k=>L.facts.filter(x=>x.k===k).map(x=>x.value);
+  const nm=f('name')[0];const old=p.name;if(nm&&p.intakeNew)p.name=nm;
+  p.intake={ts:Date.now(),by:R().name,age:f('age')[0]||null,job:f('job')[0]||null,family:f('family'),meds:f('med'),hist:f('hist')[0]||null,motivos:L.motivos.map(x=>x.l),risk:L.risk?(L.risk.neg?'Explorado: lo niega':L.risk.asked?'Explorado':'Mencionado: valorar'):'No explorado'};
+  if(p.intakeNew)p.intakeNew=false;save();sc.profileApplied=true;
+  audit('Perfil del paciente actualizado desde la sesión (aprobado por el profesional)',`${old!==p.name?old+' → ':''}${p.name} · ${L.facts.length} datos · ${L.motivos.length} motivos`,{kind:'ficha',patientId:p.id});
+  toast({kind:'success',title:'Perfil actualizado',desc:`${p.name}: datos de la primera consulta guardados en la ficha.`});escriba();}
+/* Primera consulta: paciente nuevo + cita ahora, para usar el escriba de inmediato */
+function primeraConsulta(){const me=R().proId;if(!me)return;
+  const m=openModal({title:'Primera consulta (paciente nuevo)',size:'md',body:`<p class="meta" style="margin-top:0">Crea un paciente provisional y una cita ahora mismo. El escriba irá completando su perfil a partir de la conversación; usted lo aprueba al final.</p>
+    <div class="form-grid"><div class="field full"><label for="pc_n">Nombre (si aún no lo sabe, déjelo así)</label><input class="input" id="pc_n" value="Paciente nuevo"></div>
+    <div class="field"><label for="pc_l">Idioma de la sesión</label><select class="input" id="pc_l">${Object.entries(ASR_LANG).filter(([k])=>k!=='auto').map(([k,v])=>`<option value="${k}" ${k==='ES'?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="field full"><label class="check"><input type="checkbox" id="pc_c"><span>El paciente ha firmado el consentimiento informado para el escriba (transcripción).</span></label></div></div>
+    <div class="banner neutral">${ICO('info',14)}<span>Prototipo: use solo audio de prueba o vídeos públicos, nunca una consulta real.</span></div>`,
+    footer:`<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="pc_ok">${ICO('mic',14)}Crear y abrir sesión</button>`,
+    onOpen:(d,close)=>{d.querySelector('#pc_ok').onclick=()=>{if(!d.querySelector('#pc_c').checked){toast({kind:'warning',title:'Falta el consentimiento',desc:'Sin consentimiento firmado no se puede usar el escriba.'});return;}
+      const name=d.querySelector('#pc_n').value.trim()||'Paciente nuevo',lang=d.querySelector('#pc_l').value,id=uid('a');const C={};CONS_KEYS.forEach(k=>C[k]={v:k==='escriba',ts:k==='escriba'?Date.now():null,ver:k==='escriba'?DOC_VER:null,by:k==='escriba'?'Paciente (firma en papel, registrada por '+R().name+')':null});
+      const p={id,name,dob:null,lang,email:'',phone:'',insurer:'—',proId:me,status:'Activo',consents:C,legal:{notice:DOC_VER,deliveredAt:Date.now(),basis:'Contrato de tratamiento y ley cantonal de salud (GE)'},capacity:{v:'si',by:R().name,ts:Date.now()},rep:null,curatela:false,repConsent:false,intakeNew:/^paciente nuevo$/i.test(name)};
+      S.patients.push(p);const st=new Date();st.setSeconds(0,0);const ap=createAppt({patientId:id,proId:me,start:st.getTime(),type:'Primera consulta',dur:50});
+      audit('Paciente provisional creado para primera consulta',name,{kind:'ficha',patientId:id});save();close();ASR_PREF.src='tab';ASR_PREF.lang=lang;prepSesion(ap.id);};}});}
 
 /* ============================ Supervisión ============================ */
 let supPro=null;
@@ -2159,7 +2347,7 @@ function paintTrace(id){const run=S.runs.find(r=>r.id===id),b=$('#trace-b');if(!
 function propNew(o){const p={id:'pr_'+uid(),ts:Date.now(),sim:simClockStr(),state:'pending',channel:'inbox',guard:[],group:'hoy',...o};S.proposals.unshift(p);save();return p;}
 function guardCreate(p){const d=p.data;const c=conflicto(d.proId,d.start,d.dur||50),f=!enDisponibilidad(d.proId,d.start,d.dur||50);
   p.guard=[{v:f?'block':'ok',t:'Dentro de disponibilidad'},{v:c?'block':'ok',t:c?'Conflicto con '+pat(c.patientId).name:'Sin conflicto'},{v:'req',t:`Requiere aprobación: techo del ${AG_DEF[p.agent].n} ${p.level}`}];p.warn=c?`Choca con la cita de ${pat(c.patientId).name}`:f?'Fuera de la disponibilidad del profesional':'';save();}
-const APPROVERS={staff:['recepcion','keller','dubois'],clin:['keller','dubois'],dpo:['dpo'],any:Object.keys(ROLES)};
+const APPROVERS={staff:['recepcion','keller','dubois'],clin:['keller','dubois','rossi'],dpo:['dpo'],any:Object.keys(ROLES)};
 function canApprove(p){if(S.killSwitch)return {ok:false,why:'Agentes en pausa (L0): reanúdelos para ejecutar acciones.'};const k=p.approvers||'staff';const ok=APPROVERS[k].includes(role);
   return {ok,why:ok?'':({staff:'Requiere rol de recepción o profesional clínico.',clin:'Requiere un profesional clínico.',dpo:'Requiere el rol DPO.'})[k]};}
 const GVTXT={ok:'',chg:'',req:'',block:'',esc:''};
