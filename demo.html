@@ -963,6 +963,47 @@ const ROLES = {
 let role = store.get('lumi_role'); if(!ROLES[role]) role='keller';
 const DEMO_PW='lumi2026';
 const ACCOUNTS=[{u:'admin',role:'admin'},{u:'recepcion',role:'recepcion'},{u:'keller',role:'keller'},{u:'rossi',role:'rossi'},{u:'dubois',role:'dubois'},{u:'supervisor',role:'supervisor'},{u:'direccion',role:'direccion'},{u:'dpo',role:'dpo'}].map(a=>({...a,p:DEMO_PW}));
+/* ---------- Backend del piloto (base de datos real) ----------
+   La app sigue funcionando en local (datos ficticios en el navegador). Además, al
+   iniciar sesión intenta conectarse a la BD real vía una Edge Function que verifica
+   la identidad y abre cada consulta con SET LOCAL ROLE: la RLS decide qué devuelve. */
+const LUMI_API='https://vpapgzbyzdboxtrugsfl.supabase.co/functions/v1/lumi-api';
+const LUMI_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZwYXBnemJ5emRib3h0cnVnc2ZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyMzE5MDcsImV4cCI6MjA5OTgwNzkwN30.-AOitOe325vQyg-Z1Kh-5UC0ndcJqe4mB9tL1ulTsUY';
+const live={on:false,token:null,role:null};
+async function liveConnect(username,password){
+  try{
+    const r=await fetch(LUMI_API+'?action=login',{method:'POST',headers:{'content-type':'application/json','apikey':LUMI_ANON},body:JSON.stringify({username,password})});
+    if(!r.ok){live.on=false;live.token=null;return false;}
+    const d=await r.json();live.token=d.token;live.role=d.role;live.on=true;try{store.set('lumi_live',JSON.stringify({token:d.token,role:d.role}));}catch(x){}return true;
+  }catch(e){live.on=false;live.token=null;return false;}
+}
+function liveDisconnect(){live.on=false;live.token=null;live.role=null;try{store.del('lumi_live');}catch(x){}}
+function liveRestore(){try{const s=JSON.parse(store.get('lumi_live')||'null');if(s&&s.token){live.token=s.token;live.role=s.role;live.on=true;}}catch(x){}}
+async function liveGet(resource){
+  const r=await fetch(LUMI_API+'?resource='+resource,{headers:{'apikey':LUMI_ANON,'Authorization':'Bearer '+live.token}});
+  if(r.status===401){liveDisconnect();throw new Error('HTTP 401');}
+  if(!r.ok)throw new Error('HTTP '+r.status);return r.json();
+}
+async function liveRenderPatients(){
+  const box=document.getElementById('live-pac');if(!box)return;
+  if(!live.on){box.innerHTML='';return;}
+  box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo de la base de datos real…</div></section>';
+  const LANG={de:'Alemán',fr:'Francés',it:'Italiano',en:'Inglés',es:'Español'};
+  const ST={active:'Activo',waiting:'En espera',discharged:'Alta'};
+  try{
+    const d=await liveGet('patients');const n=(d.patients||[]).length;
+    box.innerHTML=`<section class="panel">
+      <div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap">
+        <span class="badge success">${ICO('check',12)}BD real</span>
+        <b style="font-weight:600">Base de datos real · piloto</b>
+        <span class="meta">PostgreSQL · identidad «${esc(live.role)}» · la RLS de la base filtra estas filas</span>
+        <span class="sp"></span><span class="meta" aria-live="polite">${n} visible${n===1?'':'s'}</span></div>
+      ${n?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Paciente</th><th>Idioma</th><th>Estado</th></tr></thead><tbody>
+      ${d.patients.map(p=>`<tr><td class="main">${esc(p.family_name)}, ${esc(p.given_name)}</td><td>${esc(LANG[p.lang]||p.lang)}</td><td>${esc(ST[p.status]||p.status)}</td></tr>`).join('')}
+      </tbody></table></div>`:'<div class="meta" style="padding:12px 14px">La base no devuelve pacientes para esta identidad.</div>'}
+      <div class="meta" style="padding:8px 14px">Estas filas llegan de la base real a través del backend del piloto, que abre la consulta con el rol del usuario (SET LOCAL ROLE + app.user_id). Un profesional solo ve sus pacientes asignados; recepción los ve todos.</div></section>`;
+  }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer de la base real en este momento.</span></div></section>';}
+}
 
 /* ============================ Idioma de la interfaz según el perfil del usuario ============================
    Cada usuario ve Lumi en el idioma de su perfil (o en el que elija). Se traduce la interfaz;
@@ -1285,8 +1326,9 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();}});
 }
-function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
+function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
   const p=openPopover(btn,`<div class="overline" style="padding:0 8px 6px">Cambiar rol (demo)</div>
     <div role="radiogroup" aria-label="Rol">${Object.entries(ROLES).map(([k,r])=>`<label class="check" style="min-height:32px;padding:4px 8px"><input type="radio" name="rolesel" value="${k}" ${k===role?'checked':''} onchange="setRole('${k}')">${avatar(r.name,r.slot,20)}<span>${esc(r.name)} <span class="meta">· ${esc(r.sub)}</span></span></label>`).join('')}</div>
@@ -1441,7 +1483,7 @@ function pacientes(arg){
   const list=S.patients.filter(p=>norm(p.name).includes(norm(pFilter.q))&&(!pFilter.pro||p.proId===pFilter.pro)&&(!pFilter.st||p.status===pFilter.st)&&(!pFilter.inc||consCount(p)<3)&&(!pFilter.mine||p.proId===pv));
   const cnt=s=>S.patients.filter(p=>p.status===s).length;
   $('#main').innerHTML=pageH('Pacientes',`${cnt('Activo')} activos · ${cnt('En espera')} en espera · ${cnt('Alta')} alta`,R().staff?`<button class="btn primary" onclick="nuevoPaciente()">${ICO('plus')}Nuevo paciente</button>`:'')+
-  `<section class="panel"><div class="toolbar" role="search">
+  `<div id="live-pac" style="margin-bottom:14px"></div><section class="panel"><div class="toolbar" role="search">
      <div class="tsearch">${ICO('search')}<label class="sr-only" for="pq">Buscar pacientes</label><input class="input" id="pq" placeholder="Buscar por nombre…" value="${esc(pFilter.q)}" oninput="pFilter.q=this.value;pacRefresh()"></div>
      <label class="sr-only" for="pf-pro">Profesional</label><select class="input" id="pf-pro" onchange="pFilter.pro=this.value;pacRefresh()"><option value="">Todos los profesionales</option>${S.pros.map(p=>`<option value="${p.id}" ${pFilter.pro===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
      <label class="sr-only" for="pf-st">Estado</label><select class="input" id="pf-st" onchange="pFilter.st=this.value;pacRefresh()"><option value="">Todos los estados</option>${['Activo','En espera','Alta'].map(s=>`<option ${pFilter.st===s?'selected':''}>${s}</option>`).join('')}</select>
@@ -1454,6 +1496,7 @@ function pacientes(arg){
      <td style="text-align:right"><span class="row-acts"><button class="btn ghost icon sm" aria-label="Abrir ficha de ${esc(p.name)}" onclick="openPatient('${p.id}')">${ICO('chevR')}</button></span></td></tr>`;}).join('')}</tbody></table></div>`
    :emptyState('search',`Ningún paciente coincide con «${esc(pFilter.q)}»`,'Pruebe con otro nombre o quite los filtros.',`<button class="btn sm" onclick="pFilter={q:'',pro:'',st:'',inc:false,mine:false};pacientes()">Limpiar búsqueda</button>`)}</section>`;
   if(arg && pat(arg) && !drawerState) openPatient(arg,null,true);
+  try{if(live.on)liveRenderPatients();}catch(e){}
 }
 function pacRefresh(){const f=document.activeElement&&document.activeElement.id;const pos=f==='pq'?$('#pq').selectionStart:null;pacientes();if(f&&$('#'+f)){$('#'+f).focus();if(pos!==null)try{$('#pq').setSelectionRange(pos,pos);}catch(e){}}}
 
@@ -3889,7 +3932,7 @@ const VIEW_FN={panel,agenda,pacientes,profesionales,escriba,mentis,whatsapp,supe
   }catch(e){console.error(e);}
   try{if(!location.hash)history.replaceState(null,'','#/panel');}catch(e){}
   try{tStart();}catch(e){console.error(e);}
-  if(store.get('lumi_authed')&&ROLES[store.get('lumi_authed')]){role=store.get('lumi_authed');route();}else{renderLogin();}
+  if(store.get('lumi_authed')&&ROLES[store.get('lumi_authed')]){role=store.get('lumi_authed');liveRestore();route();}else{renderLogin();}
 })();
 
 </script>
