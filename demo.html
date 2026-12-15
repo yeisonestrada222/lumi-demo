@@ -951,6 +951,7 @@ function save(){ store.set(KEY, JSON.stringify(S)); }
 
 /* ============================ Roles (RBAC) ============================ */
 const ROLES = {
+  admin:{lang:'ES',label:'Administrador',name:'Administrador del sistema',sub:'Administración y accesos',notes:false,scribe:false,proId:null,staff:true,admin:true,ini:'AD',slot:6},
   recepcion:{lang:'DE',label:'Recepción',name:'Nadia Frey',sub:'Recepción',notes:false,scribe:false,proId:null,staff:true,ini:'NF',slot:4},
   keller:{lang:'DE',label:'Dra. Anna Keller',name:'Dra. Anna Keller',sub:'Psiquiatra',notes:true,scribe:true,proId:'p1',staff:true,clin:true,ini:'AK',slot:1},
   rossi:{lang:'IT',label:'Sofia Rossi',name:'Sofia Rossi',sub:'Psicoterapeuta',notes:true,scribe:true,proId:'p3',staff:true,clin:true,ini:'SR',slot:3},
@@ -1157,6 +1158,7 @@ const VIEWS = [
   {k:'privacidad',l:'Privacidad',i:'shield',g:'Cumplimiento'},
   {k:'auditoria',l:'Auditoría',i:'history',g:'Cumplimiento'},
   {k:'norte',l:'Norte del producto',i:'target',g:'Producto'},
+  {k:'admin',l:'Administración',i:'lock',g:'Sistema'},
 ];
 const viewDef = k => VIEWS.find(v=>v.k===k);
 let view=null, viewArg=null, crumbExtra='', renderToken=0;
@@ -1609,7 +1611,7 @@ function profesionales(){
   const n7=p=>S.appts.filter(a=>a.proId===p.id&&a.status!=='Cancelada'&&a.start>Date.now()&&a.start<Date.now()+7*DAY).length;
   $('#main').innerHTML=pageH('Profesionales',`${S.pros.length} profesionales · disponibilidad semanal y ausencias`,R().staff?`<button class="btn primary" onclick="proForm()">${ICO('plus')}Nuevo profesional</button>`:'')+
   `<section class="panel"><div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Rol</th><th>Idiomas</th><th>Sala</th><th>Disponibilidad</th><th class="num">Pacientes</th><th class="num">Citas 7 días</th></tr></thead><tbody>
-  ${S.pros.map(p=>`<tr class="click" onclick="if(!event.target.closest('button'))proDrawer('${p.id}')"><td class="main"><button class="rowlink" onclick="proDrawer('${p.id}')">${avatar(p.name,p.slot,24)}${esc(p.name)}</button>${p.absences.length?` <span class="badge warning">Ausencia</span>`:''}</td><td>${esc(p.role)}</td><td>${p.langs.map(l=>`<span class="badge">${l}</span>`).join(' ')}</td><td>${esc(p.room)}</td>
+  ${S.pros.map(p=>`<tr class="click" onclick="if(!event.target.closest('button'))proDrawer('${p.id}')"><td class="main"><button class="rowlink" onclick="proDrawer('${p.id}')">${avatar(p.name,p.slot,24)}${esc(p.name)}</button>${(p.access&&p.access!=='activo')?' '+accessBadge(p.access):''}${p.absences.length?` <span class="badge warning">Ausencia</span>`:''}</td><td>${esc(p.role)}</td><td>${p.langs.map(l=>`<span class="badge">${l}</span>`).join(' ')}</td><td>${esc(p.room)}</td>
     <td>${miniAvail(p)}</td><td class="num">${S.patients.filter(x=>x.proId===p.id).length}</td><td class="num">${n7(p)}</td></tr>`).join('')}</tbody></table></div></section>
   <p class="meta" style="margin-top:12px">El agente de agenda solo propone huecos dentro de la disponibilidad y fuera de las ausencias (POL-AG-01).</p>`;
 }
@@ -1641,8 +1643,29 @@ function guardarPro(close,id){const edit=!!id;
   if(!n||!langs.length||badDays.length){toast({kind:'warning',title:'Revise el formulario',desc:'Faltan datos o hay horarios inválidos.'});return;}
   const role=$('#pf_r').value.trim()||'Profesional',slot=+$('#pf_slot').value,room=$('#pf_room').value.trim()||('Sala '+slot),sup=$('#pf_sup').checked;
   if(edit){const p=pro(id);if(!p)return;Object.assign(p,{name:n,short:proShort(n),role,langs,slot,room,avail:av,supConsent:sup});audit('Edición de profesional',n,{kind:'sesion'});toast({title:'Profesional actualizado',desc:esc(n)});}
-  else{S.pros.push({id:uid('p'),name:n,short:proShort(n),role,langs,slot,room,avail:av,supConsent:sup,absences:[]});audit('Alta de profesional',n,{kind:'sesion'});toast({title:'Profesional creado',desc:esc(n)});}
+  else{const np={id:uid('p'),name:n,short:proShort(n),role,langs,slot,room,avail:av,supConsent:sup,absences:[],access:R().admin?'activo':'pendiente'};S.pros.push(np);if(!R().admin){if(!S.tasks)S.tasks=[];S.tasks.push({id:uid('t'),queue:'admin',ref:np.id,title:'Nuevo profesional pendiente de validar acceso: '+n,ts:Date.now(),done:false,by:R().name});}audit(R().admin?'Alta de profesional (acceso activo)':'Alta de profesional · pendiente de validar acceso',n,{kind:'sesion'});toast({title:'Profesional creado',desc:R().admin?esc(n):'Pendiente de validación de acceso por el administrador.'});}
   save();if(close)close();if(typeof closeDrawer==='function')closeDrawer();profesionales();}
+function accessBadge(a){const m={activo:['success','Activo'],pendiente:['warning','Pendiente'],suspendido:['danger','Suspendido']}[a||'activo']||['success','Activo'];return `<span class="badge ${m[0]}">${esc(m[1])}</span>`;}
+function administracion(){
+  if(role!=='admin'){$('#main').innerHTML=pageH('Administración','')+lockedState('Reservado al administrador del sistema','Aquí se validan y gobiernan los accesos de los profesionales. Cambie al usuario «Administrador» (abajo a la izquierda) para entrar.');return;}
+  audit('Acceso al panel de administración','Sistema',{kind:'lectura'});
+  const pros=S.pros.slice(),by=s=>pros.filter(p=>(p.access||'activo')===s),pend=by('pendiente'),act=by('activo'),susp=by('suspendido');
+  const act1=p=>{const a=p.access||'activo';return `<div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:wrap">${a==='pendiente'?`<button class="btn sm primary" onclick="validarAcceso('${p.id}')">Validar</button>`:''}${a==='activo'?`<button class="btn sm" onclick="suspenderAcceso('${p.id}')">Suspender</button>`:''}${a==='suspendido'?`<button class="btn sm primary" onclick="reactivarAcceso('${p.id}')">Reactivar</button>`:''}<button class="btn sm ghost" onclick="proForm('${p.id}')">Editar</button><button class="btn sm ghost" onclick="proDrawer('${p.id}')">Ficha</button></div>`;};
+  const row=p=>`<tr><td class="main">${avatar(p.name,p.slot,24)} ${esc(p.name)}<div class="meta">${esc(p.role)} · ${esc(p.room||'—')} · ${(p.langs||[]).join('/')}</div></td><td>${accessBadge(p.access)}</td><td class="num">${S.patients.filter(x=>x.proId===p.id).length}</td><td>${act1(p)}</td></tr>`;
+  $('#main').innerHTML=pageH('Administración','Accesos de profesionales · orquestación del sistema',`<button class="btn primary" onclick="proForm()">${ICO('plus')}Nuevo profesional</button>`)+
+   `<div class="kpis" style="margin-bottom:24px">
+     <div class="kpi"><div class="overline">Profesionales</div><div class="kpi-value">${pros.length}</div><div class="meta">en el sistema</div></div>
+     <div class="kpi"><div class="overline">Accesos activos</div><div class="kpi-value">${act.length}</div></div>
+     <div class="kpi"><div class="overline">Pendientes de validar</div><div class="kpi-value" style="color:var(--warning)">${pend.length}</div></div>
+     <div class="kpi"><div class="overline">Suspendidos</div><div class="kpi-value" style="color:var(--danger)">${susp.length}</div></div></div>
+    ${pend.length?`<section class="panel" style="margin-bottom:24px"><div class="panel-h"><h2>Pendientes de validación</h2><span class="count">${pend.length}</span></div><div class="panel-b stack">${pend.map(p=>`<div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><div>${avatar(p.name,p.slot,24)} <b>${esc(p.name)}</b> <span class="meta">· ${esc(p.role)} · ${(p.langs||[]).join('/')}</span></div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm primary" onclick="validarAcceso('${p.id}')">${ICO('check')}Validar acceso</button><button class="btn sm ghost" onclick="proForm('${p.id}')">Editar…</button><button class="btn sm ghost" style="color:var(--danger)" onclick="rechazarAlta('${p.id}')">Rechazar</button></div></div>`).join('')}</div></section>`:''}
+    <section class="panel"><div class="panel-h"><h2>Todos los accesos</h2><span class="meta">validación y gobierno de accesos · todo queda en auditoría</span></div><div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Acceso</th><th class="num">Pacientes</th><th></th></tr></thead><tbody>${pros.map(row).join('')}</tbody></table></div></section>
+    <p class="meta" style="margin-top:12px">${ICO('shield',13)} Mínimo privilegio: un profesional solo entra a la plataforma cuando el administrador valida su acceso. «Suspender» bloquea el acceso sin borrar su historial, citas ni notas.</p>`;
+}
+function validarAcceso(id){const p=pro(id);if(!p)return;p.access='activo';audit('Acceso de profesional validado',p.name,{kind:'sesion'});if(S.tasks)S.tasks.filter(t=>t.queue==='admin'&&t.ref===id).forEach(t=>t.done=true);save();toast({title:'Acceso validado',desc:esc(p.name)+' ya puede acceder.'});administracion();}
+function reactivarAcceso(id){const p=pro(id);if(!p)return;p.access='activo';audit('Acceso de profesional reactivado',p.name,{kind:'sesion'});save();toast({title:'Acceso reactivado',desc:esc(p.name)});administracion();}
+function suspenderAcceso(id){const p=pro(id);if(!p)return;confirmDlg({title:'¿Suspender el acceso de '+p.name+'?',body:'No podrá acceder a la plataforma. Su historial, citas y notas se conservan. Queda registrado en la auditoría.',confirmLabel:'Suspender acceso',cancelLabel:'Cancelar',danger:true,onConfirm:()=>{p.access='suspendido';audit('Acceso de profesional suspendido',p.name,{kind:'sesion'});save();toast({kind:'info',title:'Acceso suspendido',desc:esc(p.name)});administracion();}});}
+function rechazarAlta(id){const p=pro(id);if(!p)return;const na=S.appts.filter(a=>a.proId===id).length,npx=S.patients.filter(x=>x.proId===id).length;if(na||npx){toast({kind:'warning',title:'No se puede rechazar',desc:'Ya tiene pacientes o citas asignados; suspenda el acceso en su lugar.'});return;}confirmDlg({title:'¿Rechazar el alta de '+p.name+'?',body:'Se eliminará este profesional recién creado (sin pacientes ni citas). Queda registrado en la auditoría.',confirmLabel:'Rechazar alta',cancelLabel:'Cancelar',danger:true,onConfirm:()=>{S.pros=S.pros.filter(x=>x.id!==id);audit('Alta de profesional rechazada',p.name,{kind:'sesion'});if(S.tasks)S.tasks.filter(t=>t.queue==='admin'&&t.ref===id).forEach(t=>t.done=true);save();toast({kind:'info',title:'Alta rechazada'});administracion();}});}
 function miniAvail(p){const hrs=d=>(p.avail[d]||[]).reduce((s,[a,b])=>s+(b-a),0);
   return `<span class="mini-av" role="img" aria-label="${[1,2,3,4,5].map(d=>DIAS[d]+': '+((p.avail[d]||[]).map(r=>r[0]+'–'+r[1]).join(', ')||'sin horario')).join('; ')}" title="${[1,2,3,4,5].map(d=>DIAS[d].slice(0,2)+': '+((p.avail[d]||[]).map(r=>r[0]+'–'+r[1]).join(', ')||'—')).join('\n')}">${[1,2,3,4,5].map(d=>`<span><i style="height:${Math.min(100,hrs(d)/9*100)}%;background:var(--pro-${p.slot}-bar)"></i></span>`).join('')}</span>`;}
 function proDrawer(id){const p=pro(id);
@@ -2175,7 +2198,7 @@ function supPrinciples(b){openPopover(b,`<b style="font-weight:600">Principios d
 function supervision(){
   if(role==='recepcion'||role==='dpo'){$('#main').innerHTML=pageH('Supervisión','')+lockedState('Módulo reservado a profesionales, supervisión y dirección','Los datos de calidad profesional (clase C4) se guardan separados de la historia clínica y solo los ven el propio profesional, su supervisor y, en agregado, la dirección.',switchRoleBtn('supervisor','supervisor'));return;}
   if(role==='direccion')return supDireccion();
-  const isSup=role==='supervisor';const parts=S.pros.filter(p=>p.supConsent);
+  const isSup=role==='supervisor'||role==='admin';const parts=S.pros.filter(p=>p.supConsent);
   const pid=isSup?(supPro&&pro(supPro).supConsent?supPro:(parts[0]||{}).id):R().proId;if(isSup)supPro=pid;
   const p=pro(pid);
   let head=pageH(isSup?`Supervisión · ${esc(p?p.name:'')}`:'Mi desarrollo profesional',isSup?'Revisión humana de cada observación de la IA':'Perfil privado: solo usted y su supervisor lo ven',
@@ -2954,7 +2977,7 @@ const AIF={
 let privTab='resumen';
 const PTABS=[['resumen','Resumen'],['registro','Registro de tratamientos'],['residencia','Residencia y encargados'],['dsar','Solicitudes'],['retencion','Retención'],['consent','Consentimientos'],['brechas','Brechas'],['transparencia','Transparencia IA'],['eipd','EIPD']];
 function privacidad(arg){
-  if(!['dpo','direccion'].includes(role)){$('#main').innerHTML=pageH('Privacidad y cumplimiento','')+lockedState('Reservado a la DPO y a dirección (solo lectura)','El centro de privacidad contiene el registro de tratamientos, solicitudes de derechos y brechas. Acceso por mínimo privilegio.',switchRoleBtn('dpo','DPO'));return;}
+  if(!['dpo','direccion','admin'].includes(role)){$('#main').innerHTML=pageH('Privacidad y cumplimiento','')+lockedState('Reservado a la DPO y a dirección (solo lectura)','El centro de privacidad contiene el registro de tratamientos, solicitudes de derechos y brechas. Acceso por mínimo privilegio.',switchRoleBtn('dpo','DPO'));return;}
   if(arg&&PTABS.some(t=>t[0]===arg))privTab=arg;const ro=role!=='dpo';
   $('#main').innerHTML=pageH('Privacidad y cumplimiento',`nLPD · OPDo · leyes cantonales de salud · ${ro?'<span class="badge">Solo lectura (dirección)</span>':esc(R().name)}`,`<button class="btn" onclick="aiNotice()">${AIG(14)}Aviso de transparencia IA</button>`)+
   `<div class="tabs" role="tablist" aria-label="Secciones de privacidad" style="margin-bottom:24px">${PTABS.map(([k,l])=>`<button class="tab" role="tab" id="pt-${k}" aria-selected="${privTab===k}" tabindex="${privTab===k?0:-1}" aria-controls="ptp" onclick="go('privacidad','${k}')" onkeydown="tabKeys(event,PTABS,'pt-',k=>{privTab=k;privacidad();$('#pt-'+k).focus();})">${l}${k==='dsar'&&openDsar().length?` <span class="count">${openDsar().length}</span>`:''}</button>`).join('')}</div><div id="ptp" role="tabpanel" aria-labelledby="pt-${privTab}"></div>`;
@@ -3803,10 +3826,11 @@ function fichaMentis(p){const c=careByPat(p.id);
     <div><div class="overline">Últimos mensajes</div><div class="mx-thread" style="max-height:320px;min-height:0;margin-top:6px;border-radius:var(--radius-md)">${recent.map(m=>mxMsgHTML(c,m,false)).join('')}</div></div></div>`;}
 
 /* ============================ Arranque ============================ */
-const VIEW_FN={panel,agenda,pacientes,profesionales,escriba,mentis,whatsapp,supervision,centro,orquestador,recordatorios,privacidad,auditoria,norte};
+const VIEW_FN={panel,agenda,pacientes,profesionales,escriba,mentis,whatsapp,supervision,centro,orquestador,recordatorios,privacidad,auditoria,norte,admin:administracion};
 (function init(){
   try{
     if(!S.analyses)S.analyses=seedAnalyses();
+    if(S.pros)S.pros.forEach(p=>{if(!p.access)p.access='activo';});
     if(!S.care||S.care.v!==2||!Array.isArray(S.care.contacts)){S.care=careSeed();S.care.contacts.forEach(careGraphSync);}
     if(!S.agents||!S.agents.GRD)initAgents();
     ['proposals','runs','feed','holds','deletions','outbox','tasks'].forEach(k=>{if(!Array.isArray(S[k]))S[k]=[];});
