@@ -1051,6 +1051,40 @@ function liveRevocarConsentimiento(id){
   confirmDlg({title:'¿Revocar el consentimiento?',body:'Quedará como revocado en la base real (no se borra, se conserva la traza) y se registrará en la auditoría.',confirmLabel:'Revocar',cancelLabel:'Mantener',danger:true,
     onConfirm:async()=>{try{await livePost('revoke_consent',{id});toast({kind:'success',title:'Consentimiento revocado en la base real'});liveRenderConsents();}catch(e){toast({kind:'warning',title:'No se pudo revocar',desc:String(e.message)});}}});
 }
+const _AUDAL={insert:'Creación',update:'Modificación',delete:'Eliminación',select:'Consulta'};
+const _AUDEL={patients:'Paciente',appointments:'Cita',clinical_notes:'Nota clínica',consents:'Consentimiento',availability:'Disponibilidad',absences:'Ausencia',care_assignments:'Asignación',outbox:'Comunicación',audit_events:'Auditoría',staff:'Personal',professionals:'Profesional',app_accounts:'Cuenta'};
+const _AUDRL={postgres:'admin (sistema)',arve_reception:'recepción',arve_professional:'profesional',arve_supervisor:'supervisor',arve_direction:'dirección',arve_dpo:'DPO'};
+async function liveRenderAuditoria(){
+  const box=document.getElementById('live-audit');if(!box)return;
+  if(!live.on){box.innerHTML='';return;}
+  const nope=m=>`<section class="panel"><div class="meta" style="padding:12px 14px">${ICO('lock',12)} ${m}</div></section>`;
+  if(live.role!=='dpo'){box.innerHTML=nope('La bitácora de la base real es exclusiva del DPO (mínimo privilegio): ninguna otra identidad tiene permiso de lectura en la base. Su identidad «'+esc(live.role)+'» no accede.');return;}
+  box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo la auditoría de la base real…</div></section>';
+  const fdt=iso=>{try{return new Date(iso).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});}catch(e){return iso;}};
+  try{
+    const d=await liveGet('audit');
+    if(d.denied){box.innerHTML=nope('Su identidad no accede a la auditoría de la base.');return;}
+    const ev=d.events||[];const ok=!!d.chain_ok;
+    box.innerHTML=`<section class="panel">
+      <div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap">
+        <span class="badge success">${ICO('check',12)}BD real</span><b style="font-weight:600">Auditoría · base real</b>
+        <span class="meta">solo anexión · encadenada por hash · exclusiva del DPO</span>
+        <span class="sp"></span>
+        <span class="badge ${ok?'success':'danger'}">${ICO(ok?'shield':'warn',12)}${ok?'Cadena íntegra':'Cadena ALTERADA (evento '+esc(d.broken_at)+')'}</span>
+        <span class="meta" aria-live="polite">${esc(d.total)} eventos</span>
+        <button class="btn sm" onclick="liveVerificarCadena()">${ICO('shield',12)}Verificar ahora</button></div>
+      ${ev.length?`<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>#</th><th>Cuándo</th><th>Identidad</th><th>Acción</th><th>Entidad</th></tr></thead><tbody translate="no">
+      ${ev.map(e=>`<tr><td class="mono">${esc(e.seq)}</td><td>${esc(fdt(e.occurred_at))}</td><td>${esc(_AUDRL[e.actor_role]||e.actor_role)}</td><td class="main">${esc(_AUDAL[e.action]||e.action)}</td><td>${esc(_AUDEL[e.entity]||e.entity)}</td></tr>`).join('')}
+      </tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin eventos en la base.</div>'}
+      <div class="meta" style="padding:8px 14px">Cada fila se encadena con la anterior mediante un hash; modificar o borrar una rompería la verificación. La base la calcula en el servidor (${esc(d.total)} eventos) y aquí se muestran los 100 más recientes. Sin contenido clínico.</div></section>`;
+  }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer la auditoría de la base real.</span></div></section>';}
+}
+async function liveVerificarCadena(){
+  try{const d=await liveGet('audit');const ok=!!d.chain_ok;
+    toast({kind:ok?'success':'danger',title:ok?'Cadena íntegra':'Cadena alterada',desc:ok?`${d.total} eventos verificados en la base.`:`Ruptura detectada en el evento ${d.broken_at}.`});
+    liveRenderAuditoria();
+  }catch(e){toast({kind:'warning',title:'No se pudo verificar',desc:String(e.message)});}
+}
 async function liveRenderAgenda(){
   const box=document.getElementById('live-agenda');if(!box)return;
   if(!live.on){box.innerHTML='';return;}
@@ -1487,7 +1521,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
-  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();}});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();}});
 }
 function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
@@ -2587,14 +2621,16 @@ function auditoria(){
   const per=50,pages=Math.max(1,Math.ceil(list.length/per));aud.page=Math.min(aud.page,pages-1);const rows=list.slice(aud.page*per,aud.page*per+per);
   const chip=x=>x.actorType==='agent'?`<span class="badge ai">${AIG(12)}Agente</span>`:x.actorType==='system'?`<span class="badge">${ICO('gear',12)}Sistema</span>`:`<span class="badge">${ICO('user',12)}Humano</span>`;
   $('#main').innerHTML=pageH('Auditoría',`Registro de solo anexión · ${S.audit.length} eventos · encadenado por hash (simulado)`,`<span class="badge success">${ICO('lock',12)}Solo anexión · firmado</span><button class="btn" onclick="verifyChain()">${ICO('shield')}Verificar cadena</button><button class="btn" onclick="exportCSV()">${ICO('download')}Exportar CSV</button>`)+
-  `<section class="panel"><div class="toolbar" role="search"><div class="tsearch">${ICO('search')}<label class="sr-only" for="aq">Buscar en la auditoría</label><input class="input" id="aq" placeholder="Buscar…" value="${esc(aud.q)}" oninput="aud.q=this.value;aud.page=0;audRefresh()"></div>
+  `<div id="live-audit" style="margin-bottom:14px"></div><section class="panel"><div class="toolbar" role="search"><div class="tsearch">${ICO('search')}<label class="sr-only" for="aq">Buscar en la auditoría</label><input class="input" id="aq" placeholder="Buscar…" value="${esc(aud.q)}" oninput="aud.q=this.value;aud.page=0;audRefresh()"></div>
     <div class="seg" role="group" aria-label="Tipo de actor">${[['','Todos'],['human','Humano'],['agent','Agente'],['system','Sistema']].map(([v,l])=>`<button type="button" aria-pressed="${aud.actor===v}" onclick="aud.actor='${v}';aud.page=0;auditoria()">${l}</button>`).join('')}</div>
     <label class="sr-only" for="ak">Acción</label><select class="input" id="ak" onchange="aud.kind=this.value;aud.page=0;auditoria()"><option value="">Todas las acciones</option>${Object.entries(KINDS).map(([k,l])=>`<option value="${k}" ${aud.kind===k?'selected':''}>${l}</option>`).join('')}</select>
     <label class="sr-only" for="ap">Paciente</label><select class="input" id="ap" onchange="aud.pid=this.value;aud.page=0;auditoria()"><option value="">Todos los pacientes</option>${S.patients.map(p=>`<option value="${p.id}" ${aud.pid===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
     <span class="sp"></span><span class="meta">${list.length} eventos</span></div>
    ${rows.length?`<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Fecha</th><th>Actor</th><th>Acción</th><th>Objeto</th><th>Aprobado por</th><th>Traza</th></tr></thead><tbody>${rows.map(x=>`<tr class="click" onclick="if(!event.target.closest('button'))audDetail('${x.id}')"><td><time title="${fFull(x.ts)}">${rel(x.ts)}</time></td><td><span class="row nw">${chip(x)}<button class="rowlink" style="font-weight:400" onclick="audDetail('${x.id}')">${esc(x.actor)}</button></span></td><td class="main">${esc(x.action)}</td><td style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.detail)}">${esc(x.detail)}</td><td>${x.approvedBy?esc(x.approvedBy):'<span class="t3">—</span>'}</td><td>${x.runId?`<button class="btn ghost sm" onclick="openTrace('${x.runId}')">${ICO('list',14)}Ver</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:emptyState('history','Sin eventos con estos filtros','',`<button class="btn sm" onclick="aud={q:'',actor:'',kind:'',pid:'',page:0};auditoria()">Quitar filtros</button>`)}
    <div class="pager"><span>${list.length?aud.page*per+1:0}–${Math.min(list.length,aud.page*per+per)} de ${list.length}</span><span class="sp"></span><button class="btn icon sm" aria-label="Página anterior" ${aud.page?'':'disabled'} onclick="aud.page--;auditoria()">${ICO('chevL',14)}</button><button class="btn icon sm" aria-label="Página siguiente" ${aud.page<pages-1?'':'disabled'} onclick="aud.page++;auditoria()">${ICO('chevR',14)}</button></div></section>
-  <p class="meta" style="margin-top:12px">En producción: registro WORM separado del sistema, conservado al menos 1 año (OPDo art. 4.5), que registra lectura, modificación, comunicación y borrado. El texto libre de las peticiones al orquestador se guarda seudonimizado.</p>`;}
+  <p class="meta" style="margin-top:12px">En producción: registro WORM separado del sistema, conservado al menos 1 año (OPDo art. 4.5), que registra lectura, modificación, comunicación y borrado. El texto libre de las peticiones al orquestador se guarda seudonimizado.</p>`;
+  try{if(live.on)liveRenderAuditoria();}catch(e){}
+}
 function audRefresh(){const pos=$('#aq').selectionStart;auditoria();$('#aq').focus();try{$('#aq').setSelectionRange(pos,pos);}catch(e){}}
 function audDetail(id){const x=S.audit.find(e=>e.id===id);openDrawer({narrow:true,label:'Evento de auditoría',html:`<div class="drawer-h" style="padding-bottom:16px"><div class="r1"><h2 tabindex="-1" data-autofocus style="flex:1;font-size:16px">${esc(x.action)}</h2><button class="btn ghost icon" aria-label="Cerrar" onclick="closeDrawer()">${ICO('x')}</button></div></div><div class="drawer-b"><dl class="def"><dt>Fecha</dt><dd class="num">${fFull(x.ts)}</dd><dt>Actor</dt><dd>${esc(x.actor)} (${x.actorType==='agent'?'agente':x.actorType==='system'?'sistema':'humano'})</dd><dt>Tipo</dt><dd>${KINDS[x.kind]||x.kind}</dd><dt>Detalle</dt><dd>${esc(x.detail)}</dd>${x.patientId?`<dt>Paciente</dt><dd>${esc(pat(x.patientId)?pat(x.patientId).name:x.patientId)}</dd>`:''}${x.approvedBy?`<dt>Aprobado por</dt><dd>${esc(x.approvedBy)}</dd>`:''}${x.runId?`<dt>Traza</dt><dd><button class="linkbtn mono" onclick="closeDrawer();openTrace('${x.runId}')">${esc(x.runId)}</button></dd>`:''}<dt>Hash</dt><dd class="mono">${esc(x.hash)}</dd><dt>Hash anterior</dt><dd class="mono">${esc(x.prev)}</dd></dl></div>`});}
 function verifyChain(){let ok=true;for(let i=0;i<S.audit.length;i++){const e=S.audit[i],prev=S.audit[i+1];if(prev&&e.prev!==prev.hash){ok=false;break;}if(e.hash!==hash(e.prev+e.ts+e.actor+e.action+e.detail)){ok=false;break;}}
