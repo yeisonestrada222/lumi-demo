@@ -1494,7 +1494,9 @@ function saveDatos(pid){const p=pat(pid),rep=$('#d-rep').value.trim();
 function noteHTML(n,compact){const pr=pro(n.proId);const S_=n.sections||{};
   return `<article class="panel" style="margin-bottom:12px"><div class="panel-h"><span style="font-size:13px;font-weight:500">${fDT(n.signedAt||n.createdAt)}</span><span class="meta">${esc(pr.name)}</span><span class="sp"></span>${statusBadge(n.status)}${n.ai?aiBadge('Texto IA revisado'):''}</div>
   <div class="panel-b">${['S','O','A','P'].map(k=>`<div class="overline">${{S:'Subjetivo',O:'Objetivo',A:'Análisis',P:'Plan'}[k]}</div><p style="font-size:15px;line-height:24px;margin:2px 0 10px">${esc(S_[k]||'—')}</p>`).join('')}
-  ${n.ai?`<p class="meta">Contiene texto generado por IA y revisado por ${esc(n.aiBy||pr.name)} antes de firmar.</p>`:''}${(n.addenda||[]).map(a=>`<div class="banner neutral" style="margin-top:8px">${ICO('edit')}<span><b>Addendum</b> ${fDT(a.ts)} · ${esc(a.by)}: ${esc(a.text)}</span></div>`).join('')}
+  ${n.consent?`<div class="banner success" style="margin:6px 0">${ICO('shield',14)}<span><b>Consentimiento verbal registrado</b> en la grabación: «${esc(n.consent.text)}»</span></div>`:''}
+  ${n.audioKey?`<button class="btn sm ghost" style="margin-top:4px" onclick="playNoteAudio('${n.id}',this)">${ICO('play',14)}Escuchar grabación${n.audioUntil?` <span class="meta">· hasta ${fDay(n.audioUntil)}</span>`:''}</button>`:''}
+  ${n.ai?`<p class="meta" style="margin-top:8px">Contiene texto generado por IA y revisado por ${esc(n.aiBy||pr.name)} antes de firmar.</p>`:''}${(n.addenda||[]).map(a=>`<div class="banner neutral" style="margin-top:8px">${ICO('edit')}<span><b>Addendum</b> ${fDT(a.ts)} · ${esc(a.by)}: ${esc(a.text)}</span></div>`).join('')}
   ${!compact&&n.status==='Firmada'&&R().proId===n.proId?`<button class="btn sm ghost" style="margin-top:8px" onclick="addendum('${n.id}')">${ICO('edit',14)}Añadir addendum (rectificación)</button>`:''}</div></article>`;}
 function addendum(nid){const n=S.notes.find(x=>x.id===nid);
   openModal({title:'Addendum a la nota firmada',size:'sm',body:`<p class="meta" style="margin-bottom:8px">La nota original se conserva intacta (nLPD art. 32, rectificación). El addendum se firma y queda versionado.</p><div class="field"><label for="ad-t">Texto del addendum</label><textarea class="input" id="ad-t" aria-describedby="ad-e"></textarea><span id="ad-e"></span></div>`,
@@ -1697,7 +1699,7 @@ function moverCita(id){const a=appt(id),p=pat(a.patientId);const opts=[];for(let
 
 /* ============================ Sesión + escriba IA ============================ */
 const ASR_PREF={src:'demo',lang:'auto'};
-function freshSc(){return {apptId:null,phase:'select',lines:[],t0:0,elapsed:0,timer:null,paused:false,keepAudio:false,sup:false,copilot:false,copList:[],sections:null,agreements:[],noteId:null,done:null,asrSrc:ASR_PREF.src,asrLang:ASR_PREF.lang,live:null,form:{cap:null,others:null,people:[{n:'',ok:false}],conf:false,audio:false,sup:false,cop:false}};}
+function freshSc(){return {apptId:null,phase:'select',lines:[],t0:0,elapsed:0,timer:null,paused:false,keepAudio:false,sup:false,copilot:false,copList:[],sections:null,agreements:[],noteId:null,done:null,asrSrc:ASR_PREF.src,asrLang:ASR_PREF.lang,live:null,consent:null,audioBlob:null,audioMime:null,form:{cap:null,others:null,people:[{n:'',ok:false}],conf:false,audio:false,sup:false,cop:false}};}
 let sc=freshSc();
 function clockStr(){const s=Math.floor(curElapsed()/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
 function curElapsed(){return sc.elapsed+(sc.phase==='rec'&&!sc.paused&&sc.t0?Date.now()-sc.t0:0);}
@@ -1771,6 +1773,7 @@ function escConsent(){
       ${sc.asrSrc!=='demo'?`<div class="row" style="margin-top:6px"><label class="lbl-t" for="asr-lang" style="margin:0">Idioma</label><select class="input" id="asr-lang" style="width:auto" onchange="sc.asrLang=ASR_PREF.lang=this.value">${Object.entries(ASR_LANG).map(([k,v])=>`<option value="${k}" ${sc.asrLang===k?'selected':''}>${v}</option>`).join('')}</select></div>
       <div class="banner neutral" style="margin-top:8px">${ICO('info',14)}<span>Transcripción <b>real</b> con Whisper en este equipo: el audio no sale del dispositivo.${sc.asrSrc==='tab'?' Al iniciar, elija la pestaña de YouTube y active «Compartir también el audio de la pestaña».':''} Prototipo: nunca con una consulta real.</span></div>`:''}</fieldset>
      <hr class="divider">
+     <div class="banner info" style="margin-bottom:10px">${ICO('mic',14)}<span><b>Al iniciar, pida el consentimiento en voz alta</b> para que quede grabado:<br>«Antes de empezar, voy a activar el asistente de transcripción. ¿Me autoriza a transcribir nuestra sesión? Puede pedirme que lo detenga cuando quiera.»<br><span class="meta">El «sí» del paciente se marcará en la transcripción y se archivará con la nota como prueba del consentimiento.</span></span></div>
      <div class="overline">Confirmaciones en esta sesión · ninguna premarcada</div>
      ${cb('cf1',f.conf,!!blk||!cons(p,'escriba'),'He informado al paciente, hoy y en esta sala, de que la sesión se transcribirá, qué se hará con ella y que puede negarse o detenerla sin consecuencias. El paciente ha aceptado.','',"sc.form.conf=this.checked;escConsent()")}
      ${cb('cf2',f.audio&&audOK,!audOK,'Conservar el audio 30 días para revisión',audOK?'':' <span class="badge warning">Sin consentimiento de audio</span>',"sc.form.audio=this.checked")}
@@ -1795,7 +1798,7 @@ function iniciarGrab(){const a=appt(sc.apptId),p=pat(a.patientId);if(consentMiss
   sc.phase='rec';sc.t0=Date.now();sc.elapsed=0;sc.paused=false;sc.script=guion(p);sc.i=0;announce('Grabación iniciada. Indicador visible.');escriba();renderShell();
   clearInterval(sc.timer);sc.timer=setInterval(recTick,250);}
 function recTick(){if(sc.phase!=='rec')return;const t=clockStr();$$('[data-clock]').forEach(e=>e.textContent=t);const c=$('#rec-clock');if(c)c.textContent=t;
-  if(!sc.paused&&sc.i<sc.script.length&&curElapsed()>sc.i*1300){const l=sc.script[sc.i++];sc.lines.push(l);if(sc.copilot)copiloto(l);paintTurns();}}
+  if(!sc.paused&&sc.i<sc.script.length&&curElapsed()>sc.i*1300){const l=sc.script[sc.i++];sc.lines.push(l);if(sc.copilot)copiloto(l);consentDetect(sc.lines.length-1);paintTurns();}}
 function escRec(){const a=appt(sc.apptId),p=pat(a.patientId);
   $('#main').innerHTML=pageH(`Sesión con ${esc(p.name)}`,`${esc(a.type)} · ${esc(pro(a.proId).room)}`)+stepsBar('rec')+
   `<div class="recbar ${sc.paused?'paused':''}" role="region" aria-label="Estado de la grabación"><span class="rec-dot" aria-hidden="true"></span><span role="status" style="font-size:13px;font-weight:600">${sc.paused?'En pausa':'Transcribiendo'}</span><span class="meta" style="color:rgba(247,245,241,.7)">${esc(p.name)} · indicador visible también en la sala</span><span class="sp"></span><span class="clock" id="rec-clock" aria-live="off">${clockStr()}</span>
@@ -1805,14 +1808,14 @@ function escRec(){const a=appt(sc.apptId),p=pat(a.patientId);
    <aside class="stack">${sc.real?`<section class="panel"><div class="panel-h">${AIG(14)}<h2>Lo que la IA está entendiendo</h2></div><div class="panel-b stack" id="live"></div></section>`:''}${sc.copilot?`<section class="panel"><div class="panel-h">${AIG(14)}<h2>Copiloto</h2><span class="sp"></span><span class="vision-flag">Visión 2027 · no certificado</span></div><div class="panel-b stack" id="cop"></div><div class="panel-f meta">Demostración de visión: requiere evaluación MepV. Solo visible para el terapeuta; sugerencias efímeras basadas en guías; el criterio clínico es suyo.</div></section>`:''}
     <section class="panel"><div class="panel-h">${ICO('shield',14)}<h2>Qué se está capturando</h2></div><div class="panel-b"><dl class="def" style="grid-template-columns:110px 1fr"><dt>Transcripción</dt><dd>Sí, se borra al firmar</dd><dt>Audio</dt><dd>${sc.keepAudio?'Se conserva 30 días (consentimiento específico)':'Se borra al firmar'}</dd><dt>Supervisión</dt><dd>${sc.sup?'Sí, seudonimizada tras la firma':'No'}</dd><dt>Copiloto</dt><dd>${sc.copilot?'Demostración de visión':'Fuera del MVP'}</dd><dt>Personas</dt><dd>${sc.form.others==='si'?sc.form.people.map(x=>esc(x.n)).join(', ')+' (consienten)':'Solo terapeuta y paciente'}</dd></dl></div></section></aside></div>`;
   paintTurns();paintCop();paintAsrStatus();paintLive();}
-function paintTurns(){const t=$('#turns');if(!t)return;const atBottom=t.scrollTop+t.clientHeight>=t.scrollHeight-40;t.innerHTML=sc.lines.map((l,i)=>`<div class="turn ${l[0]==='P'?'p':''}"><div class="overline">${l[0]==='T'?'Terapeuta':'Paciente'}${l[2]&&l[2].est?` <span class="t3" style="text-transform:none;letter-spacing:0">· ${clockOf(l)}${l[2].fixed?'':' · estimado'}</span> <button class="linkbtn" style="font-size:11px;text-transform:none;letter-spacing:0" onclick="swapSpk(${i})" title="Corregir quién habla">cambiar</button>`:''}</div><p>${esc(l[1])}</p></div>`).join('')||`<p class="meta" style="padding:16px">${sc.real?'Escuchando… el texto aparece unos segundos después de cada frase.':'Escuchando…'}</p>`;if(atBottom)t.scrollTop=t.scrollHeight;}
+function paintTurns(){const t=$('#turns');if(!t)return;const atBottom=t.scrollTop+t.clientHeight>=t.scrollHeight-40;t.innerHTML=sc.lines.map((l,i)=>`<div class="turn ${l[0]==='P'?'p':''} ${l[2]&&l[2].consent?'consent-turn':''}">${l[2]&&l[2].consent?`<span class="badge success" style="margin-bottom:4px">${ICO('shield',12)}Consentimiento verbal ✓</span>`:''}<div class="overline">${l[0]==='T'?'Terapeuta':'Paciente'}${l[2]&&l[2].est?` <span class="t3" style="text-transform:none;letter-spacing:0">· ${clockOf(l)}${l[2].fixed?'':' · estimado'}</span> <button class="linkbtn" style="font-size:11px;text-transform:none;letter-spacing:0" onclick="swapSpk(${i})" title="Corregir quién habla">cambiar</button>`:''}</div><p>${esc(l[1])}</p></div>`).join('')||`<p class="meta" style="padding:16px">${sc.real?'Escuchando… el texto aparece unos segundos después de cada frase.':'Escuchando…'}</p>`;if(atBottom)t.scrollTop=t.scrollHeight;}
 const COP=[[/despierto|durmiendo mal/,'Sueño','Valorar psicoeducación en higiene del sueño y control de estímulos.'],[/siempre pienso que todo va a salir mal/,'Distorsión cognitiva','Posible catastrofización: oportunidad de descubrimiento guiado («¿Qué evidencia tienes a favor y en contra?»).'],[/te propongo/,'Tarea','Tarea acordada. Sugerencia: pedir al paciente que la resuma con sus palabras.'],[/nos vemos/,'Cierre','Antes de cerrar: pedir retroalimentación («¿Qué te llevas de hoy?»).']];
 function copiloto(l){const n=norm(l[1]);COP.forEach(([re,cat,s])=>{if(re.test(n)&&!sc.copList.some(x=>x.s===s))sc.copList.unshift({cat,s,st:''});});
   if(/nos vemos/.test(n)&&!sc.lines.some(x=>/suicid|hacerte dano|riesgo|seguridad/.test(norm(x[1]))))sc.copList.unshift({cat:'Riesgo',s:'El riesgo no se ha explorado en esta sesión: valore si está clínicamente indicado.',st:'',warn:true});paintCop();}
 function paintCop(){const c=$('#cop');if(!c)return;c.innerHTML=sc.copList.filter(x=>x.st!=='x').slice(0,5).map((x,i)=>`<div class="ai-card compact"><div class="ai-h">${AIG(12)}<span class="overline">Sugerencia del copiloto</span><span class="badge ${x.warn?'warning':''}">${esc(x.cat)}</span></div><div class="ai-body">${esc(x.s)}</div><div class="acts" style="margin-top:8px"><button class="btn ghost sm" onclick="sc.copList[${i}].st='u';this.textContent='Marcada como útil'">Útil</button><button class="btn ghost sm" onclick="sc.copList[${i}].st='x';paintCop()">Descartar</button></div></div>`).join('')||'<p class="meta">Escuchando… sin sugerencias por ahora.</p>';}
 function pausa(){if(sc.phase!=='rec')return;if(sc.paused){sc.t0=Date.now();sc.paused=false;}else{sc.elapsed+=Date.now()-sc.t0;sc.paused=true;}audit(sc.paused?'Grabación pausada':'Grabación reanudada',pat(appt(sc.apptId).patientId).name,{kind:'sesion',patientId:appt(sc.apptId).patientId});if(view==='escriba')escriba();renderShell();}
 async function detener(){if(sc.phase!=='rec')return;clearInterval(sc.timer);sc.elapsed=curElapsed();const a=appt(sc.apptId),p=pat(a.patientId);
-  if(sc.real){asrFlush(true);asrStop();const t0=Date.now();if(asrPending()&&ASR.state!=='error')toast({kind:'info',title:'Terminando de transcribir',desc:'Procesando los últimos fragmentos…'});while(asrPending()&&ASR.state!=='error'&&Date.now()-t0<45000)await sleep(300);}
+  if(sc.real){asrFlush(true);asrStop();const t0=Date.now();if(asrPending()&&ASR.state!=='error')toast({kind:'info',title:'Terminando de transcribir',desc:'Procesando los últimos fragmentos…'});while(asrPending()&&ASR.state!=='error'&&Date.now()-t0<45000)await sleep(300);if(sc.keepAudio&&!sc.audioBlob)await sleep(600);}
   else if(sc.i<sc.script.length){sc.lines.push(...sc.script.slice(sc.i));sc.i=sc.script.length;} // completa el guion de la demo
   audit('Grabación detenida',p.name,{kind:'sesion',patientId:p.id});sc.phase='gen';if(view!=='escriba')go('escriba');else escriba();renderShell();
   for(let i=1;i<=4;i++){await sleep(REDUCED?120:480);sc.genStep=i;if(sc.phase==='gen'&&view==='escriba')escGen();}
@@ -1852,6 +1855,8 @@ function escReview(){const a=appt(sc.apptId),p=pat(a.patientId);const ai=sc.noAI
   $('#main').innerHTML=pageH(`Revisión · ${esc(p.name)}`,`${esc(a.type)} · ${fDT(a.start)}`)+stepsBar('review')+
   `<div class="g" style="grid-template-columns:minmax(0,1fr) minmax(300px,360px);align-items:start">
    <section class="panel"><div class="panel-h"><h2>Nota SOAP</h2>${ai?aiBadge('Borrador IA'):'<span class="badge">Sin escriba</span>'}<span class="sp"></span><span class="meta" id="ai-count" aria-live="polite"></span>${ai?`<button class="btn sm" onclick="acceptAll()">Aceptar todo</button>`:''}</div>
+    ${sc.consent?`<div class="banner success" style="margin:12px 16px 0">${ICO('shield',14)}<span><b>Consentimiento verbal captado:</b> «${esc(sc.consent.text)}» <span class="meta">— se archiva con la nota.</span></span></div>`:''}
+    ${sc.keepAudio&&sc.audioBlob?`<div class="banner neutral" style="margin:8px 16px 0">${ICO('play',14)}<span>Grabación disponible (consentimiento de audio): <button class="linkbtn" onclick="playReviewAudio(this)">escuchar</button></span></div>`:''}
     ${ai?`<div class="banner neutral" style="margin:12px 16px 0">${AIG(14)}<span>Las frases subrayadas en iris las generó la IA. Edítelas o acéptelas (doble clic o Enter). Nada entra en la historia hasta que firme.</span></div>`:''}
     ${['S','O','A','P'].map(ed).join('')}
     <div class="soap-sec"><div class="overline" style="margin-bottom:6px">Escalas aplicadas hoy <span class="t3" style="text-transform:none;letter-spacing:0">(opcional · instrumentos validados, puntuados por usted)</span></div>
@@ -1892,7 +1897,8 @@ async function firmar(){const a=appt(sc.apptId),p=pat(a.patientId);let ok=true,f
   else{note={id:uid('n'),patientId:p.id,proId:a.proId,status:'Firmada',createdAt:Date.now(),signedAt:Date.now(),sections,ai:isAI,aiBy:R().name,versions:[]};S.notes.push(note);}
   audit('Nota firmada',p.name+(isAI?' · contiene texto IA revisado':''),{kind:'nota',patientId:p.id});
   const done={note:note.id,audio:null,trans:null,graph:0,analysis:null};
-  if(isAI){if(sc.keepAudio){audit('Audio conservado 30 días (consentimiento específico)',p.name,{actorType:'system',actor:'Sistema',kind:'retencion',patientId:p.id});done.audio='conservado';}
+  if(sc.consent){note.consent={text:sc.consent.text,ts:Date.now()};audit('Consentimiento verbal archivado con la nota firmada',`${p.name} · «${sc.consent.text.slice(0,60)}»`,{kind:'consentimiento',patientId:p.id});}
+  if(isAI){if(sc.keepAudio){if(sc.audioBlob){try{await idbPut('aud_'+note.id,sc.audioBlob);note.audioKey=note.id;note.audioMime=sc.audioMime;note.audioUntil=Date.now()+30*DAY;}catch(e){console.warn('audio',e);}}audit('Audio conservado 30 días (consentimiento específico)',p.name,{actorType:'system',actor:'Sistema',kind:'retencion',patientId:p.id});done.audio='conservado';}
     else{audit('Audio eliminado al firmar',p.name,{actorType:'system',actor:'Sistema',kind:'retencion',patientId:p.id});S.deletions.unshift({ts:Date.now(),what:'Audio de sesión ('+p.name+')',rule:'Audio: se borra al firmar',by:'Sistema'});done.audio='borrado';}
     audit('Transcripción eliminada tras la firma',p.name,{actorType:'system',actor:'Sistema',kind:'retencion',patientId:p.id});S.deletions.unshift({ts:Date.now(),what:'Transcripción ('+p.name+')',rule:'Transcripción hasta la firma',by:'Sistema'});done.trans=true;
     done.graph=graphIngest(p.id,sc.lines,Date.now(),sv,R().name);
@@ -1986,16 +1992,17 @@ async function asrCapture(kind){
     ASR.buf.push(new Float32Array(x));ASR.len+=x.length;if(loud){ASR.voiced+=x.length;ASR.sil=0;}else ASR.sil+=x.length;
     const sr=ctx.sampleRate,dur=ASR.len/sr;if((dur>2.5&&ASR.sil/sr>0.55)||dur>14)asrFlush(false);
     const m=$('#asr-meter');if(m)m.style.setProperty('--lv',ASR.level.toFixed(2));};
+  if(sc.keepAudio)captureBlob(ASR.src=kind);
   if(ctx.state==='suspended')await ctx.resume();}
 function asrFlush(force){const sr=ASR.ctx?ASR.ctx.sampleRate:16000;if(!ASR.len||ASR.voiced/sr<0.45){ASR.buf=[];ASR.len=0;ASR.voiced=0;ASR.sil=0;return;}
   const a=new Float32Array(ASR.len);let o=0;ASR.buf.forEach(b=>{a.set(b,o);o+=b.length;});ASR.buf=[];ASR.len=0;ASR.voiced=0;ASR.sil=0;
   const L=sc.asrLang&&sc.asrLang!=='auto'?ASR_WL[sc.asrLang]:null;ASR.queue.push({id:++ASR.seq,audio:a,lang:L,t:curElapsed()});asrPump();paintAsrStatus();}
-function asrStop(){try{if(ASR.proc){ASR.proc.onaudioprocess=null;ASR.proc.disconnect();}if(ASR.node)ASR.node.disconnect();}catch(e){}
+function asrStop(){stopBlob();try{if(ASR.proc){ASR.proc.onaudioprocess=null;ASR.proc.disconnect();}if(ASR.node)ASR.node.disconnect();}catch(e){}
   if(ASR.stream)ASR.stream.getTracks().forEach(t=>t.stop());if(ASR.el){ASR.el.pause();}if(ASR.ctx)ASR.ctx.close().catch(()=>{});ASR.stream=ASR.ctx=ASR.proc=ASR.node=ASR.el=null;}
 const ASR_HALLU=/amara\.org|subt[ií]tulos (realizados|por)|gracias por (ver|su atenci)|suscr[ií]b|^\W*(m[uú]sica|\[.*\]|\(.*\))\W*$|untertitel|sous-titr|thanks for watching/i;
 function asrResult(m){if(m.err){console.warn('ASR',m.err);return;}let t=(m.text||'').replace(/\s+/g,' ').trim();if(t.length<2||ASR_HALLU.test(t))return;
   const last=sc.lines[sc.lines.length-1];if(last&&norm(last[1])===norm(t))return;
-  const who=guessSpk(t,last&&last[0]);sc.lines.push([who,t,{t:m.t,est:true}]);liveExtract(sc.lines.length-1);paintTurns();paintLive();}
+  const who=guessSpk(t,last&&last[0]);sc.lines.push([who,t,{t:m.t,est:true}]);liveExtract(sc.lines.length-1);consentDetect(sc.lines.length-1);paintTurns();paintLive();}
 /* Quién habla: estimación por señales del discurso; el profesional puede corregirla con un clic. */
 function guessSpk(t,prev){const n=norm(t);let T=0,P=0;
   if(/\?|¿/.test(t))T+=2;if(/\b(cuentame|cuenteme|te propongo|le propongo|vamos a trabajar|como te sientes|como se siente|que te trae|que le trae|entiendo|me parece importante|para la proxima|tarea|nos vemos|te parece|le parece|en que te puedo|en que le puedo|bienvenid)/.test(n))T+=2;
@@ -2086,6 +2093,30 @@ function applyProfile(){const a=appt(sc.apptId),p=pat(a.patientId),L=sc.live;if(
   if(p.intakeNew)p.intakeNew=false;save();sc.profileApplied=true;
   audit('Perfil del paciente actualizado desde la sesión (aprobado por el profesional)',`${old!==p.name?old+' → ':''}${p.name} · ${L.facts.length} datos · ${L.motivos.length} motivos`,{kind:'ficha',patientId:p.id});
   toast({kind:'success',title:'Perfil actualizado',desc:`${p.name}: datos de la primera consulta guardados en la ficha.`});escriba();}
+/* ---------- Consentimiento verbal captado en la grabación (P1) ---------- */
+const CONSENT_RE=/\b(?:s[ií][, ]+(?:autoriz|acept|claro|por supuesto|adelante|est[aá] bien|de acuerdo|sin problema|puede|pueden)|autoriz[oa]\b|acept[oa]\b|consiento|estoy de acuerdo|me parece bien|puede(?:n)? grabar|doy mi consentimiento)/;
+function consentDetect(i){if(sc.consent)return;const l=sc.lines[i];if(!l||l[0]!=='P')return;if(i>7&&((l[2]&&l[2].t||0)>120000))return;const n=norm(l[1]);
+  if(CONSENT_RE.test(n)&&!/\?/.test(l[1])){sc.consent={text:l[1],t:(l[2]&&l[2].t)||curElapsed(),i};if(l[2])l[2].consent=true;
+    const a=appt(sc.apptId);audit('Consentimiento verbal del paciente captado en la sesión',`${pat(a.patientId).name} · «${l[1].slice(0,70)}»`,{kind:'consentimiento',patientId:a.patientId});
+    announce('Consentimiento verbal del paciente registrado.');if(view==='escriba'&&sc.phase==='rec'){paintTurns();paintLive();}}}
+/* ---------- Audio: grabación real y reproducción, solo con consentimiento ---------- */
+function idbPut(k,b){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('lumi-audio',1);}catch(e){return rej(e);}r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>{try{const d=r.result,x=d.transaction('a','readwrite');x.objectStore('a').put(b,k);x.oncomplete=()=>res(1);x.onerror=()=>rej(x.error);}catch(e){rej(e);}};r.onerror=()=>rej(r.error);});}
+function idbGet(k){return new Promise(res=>{let r;try{r=indexedDB.open('lumi-audio',1);}catch(e){return res(null);}r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>{try{const x=r.result.transaction('a','readonly'),g=x.objectStore('a').get(k);g.onsuccess=()=>res(g.result||null);g.onerror=()=>res(null);}catch(e){res(null);}};r.onerror=()=>res(null);});}
+function idbDel(k){return new Promise(res=>{let r;try{r=indexedDB.open('lumi-audio',1);}catch(e){return res(0);}r.onsuccess=()=>{try{const x=r.result.transaction('a','readwrite');x.objectStore('a').delete(k);x.oncomplete=()=>res(1);x.onerror=()=>res(0);}catch(e){res(0);}};r.onerror=()=>res(0);});}
+async function captureBlob(kind){try{
+  if(kind==='file'){const b=await fetch(ASR_SAMPLE).then(r=>r.blob());sc.audioBlob=b;sc.audioMime=b.type||'audio/mpeg';return;}
+  if(ASR.stream){const tr=ASR.stream.getAudioTracks();if(!tr.length)return;const ms=new MediaStream(tr);let mime='';['audio/webm;codecs=opus','audio/webm','audio/mp4'].forEach(m=>{if(!mime&&window.MediaRecorder&&MediaRecorder.isTypeSupported(m))mime=m;});
+    ASR.rec=mime?new MediaRecorder(ms,{mimeType:mime}):new MediaRecorder(ms);ASR.chunks=[];ASR.rec.ondataavailable=e=>{if(e.data&&e.data.size)ASR.chunks.push(e.data);};
+    ASR.rec.onstop=()=>{try{sc.audioBlob=new Blob(ASR.chunks,{type:ASR.rec.mimeType||'audio/webm'});sc.audioMime=sc.audioBlob.type;}catch(e){}};ASR.rec.start(1000);}
+  }catch(e){console.warn('rec',e);}}
+function stopBlob(){try{if(ASR.rec&&ASR.rec.state!=='inactive')ASR.rec.stop();}catch(e){}}
+async function playNoteAudio(nid,btn){const nt=S.notes.find(n=>n.id===nid);const b=await idbGet('aud_'+nid);
+  if(!b){toast({kind:'warning',title:'Grabación no disponible',desc:'El audio ya se eliminó o no se conservó.'});if(btn)btn.disabled=true;return;}
+  if(btn){const ex=btn.parentElement.querySelector('audio.note-au');if(ex){ex.remove();return;}}
+  const el=document.createElement('audio');el.className='note-au';el.controls=true;el.src=URL.createObjectURL(b);el.style.cssText='display:block;margin-top:8px;width:100%;max-width:420px';
+  if(btn)btn.insertAdjacentElement('afterend',el);el.play().catch(()=>{});
+  if(nt)audit('Reproducción de audio de sesión',pat(nt.patientId).name,{kind:'lectura',patientId:nt.patientId});}
+function playReviewAudio(btn){if(!sc.audioBlob)return;const ex=btn.parentElement.parentElement.querySelector('audio.rev-au');if(ex){ex.remove();return;}const el=document.createElement('audio');el.className='rev-au';el.controls=true;el.src=URL.createObjectURL(sc.audioBlob);el.style.cssText='display:block;margin-top:8px;width:100%;max-width:420px';btn.parentElement.appendChild(el);el.play().catch(()=>{});}
 /* Primera consulta: paciente nuevo + cita ahora, para usar el escriba de inmediato */
 function primeraConsulta(){const me=R().proId;if(!me)return;
   const m=openModal({title:'Primera consulta (paciente nuevo)',size:'md',body:`<p class="meta" style="margin-top:0">Crea un paciente provisional y una cita ahora mismo. El escriba irá completando su perfil a partir de la conversación; usted lo aprueba al final.</p>
