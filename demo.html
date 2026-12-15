@@ -986,7 +986,7 @@ async function liveGet(resource){
 }
 async function liveRenderPatients(){
   const box=document.getElementById('live-pac');if(!box)return;
-  if(!live.on){box.innerHTML='';return;}
+  if(!live.on){box.innerHTML='';liveRenderConsents();return;}
   box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo de la base de datos real…</div></section>';
   const LANG={de:'Alemán',fr:'Francés',it:'Italiano',en:'Inglés',es:'Español'};
   const ST={active:'Activo',waiting:'En espera',discharged:'Alta'};
@@ -1002,7 +1002,54 @@ async function liveRenderPatients(){
       ${d.patients.map(p=>`<tr><td class="main">${esc(p.family_name)}, ${esc(p.given_name)}</td><td>${esc(LANG[p.lang]||p.lang)}</td><td>${esc(ST[p.status]||p.status)}</td></tr>`).join('')}
       </tbody></table></div>`:'<div class="meta" style="padding:12px 14px">La base no devuelve pacientes para esta identidad.</div>'}
       <div class="meta" style="padding:8px 14px">Estas filas llegan de la base real a través del backend del piloto, que abre la consulta con el rol del usuario (SET LOCAL ROLE + app.user_id). Un profesional solo ve sus pacientes asignados; recepción los ve todos.</div></section>`;
+    liveRenderConsents();
   }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer de la base real en este momento.</span></div></section>';}
+}
+async function liveRenderConsents(){
+  const box=document.getElementById('live-consent');if(!box)return;
+  if(!live.on||!(live.role==='reception'||live.role==='professional'||live.role==='dpo')){box.innerHTML='';return;}
+  const PURP={health_data:'Datos de salud',reminders:'Recordatorios',ai_scribe:'Escriba con IA',audio_retention:'Retención de audio',supervision:'Supervisión'};
+  const GB={patient:'Paciente',legal_representative:'Representante legal'};
+  const fday=iso=>{try{return new Date(iso).toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'});}catch(e){return iso||'—';}};
+  try{
+    const d=await liveGet('consents');
+    if(d.denied){box.innerHTML='';return;}
+    const rows=d.consents||[];const n=rows.length;
+    box.innerHTML=`<section class="panel">
+      <div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap">
+        <span class="badge success">${ICO('check',12)}BD real</span><b style="font-weight:600">Consentimientos · base real</b>
+        <span class="meta">por sesión · nunca grabación encubierta · «${esc(live.role)}» ${live.role==='reception'?'(gestiona)':'(solo lectura)'}</span>
+        <span class="sp"></span><span class="meta" aria-live="polite">${n} visible${n===1?'':'s'}</span>${live.role==='reception'?`<button class="btn sm primary" onclick="liveNuevoConsentimiento()">${ICO('plus',12)}Registrar consentimiento</button>`:''}</div>
+      ${n?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Paciente</th><th>Finalidad</th><th>Otorgante</th><th>Otorgado</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>
+      ${rows.map(c=>{const rev=!!c.revoked_at;return `<tr${rev?' style="opacity:.55"':''}><td class="main">${esc(c.patient)}</td><td>${esc(PURP[c.purpose]||c.purpose)}</td><td>${esc(GB[c.granted_by]||c.granted_by)}</td><td>${esc(fday(c.granted_at))}</td><td>${rev?'Revocado · '+esc(fday(c.revoked_at)):`<span class="badge success">Activo</span>`}</td><td style="text-align:right">${(!rev&&live.role==='reception')?`<button class="btn sm danger" onclick="liveRevocarConsentimiento('${c.id}')">Revocar</button>`:''}</td></tr>`;}).join('')}
+      </tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin consentimientos para esta identidad.</div>'}
+      <div class="meta" style="padding:8px 14px">Se registra con referencia al documento firmado (sin contenido clínico). El profesional consulta el estado antes de activar el escriba; solo recepción concede o revoca. Todo queda en auditoría.</div></section>`;
+  }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='';}
+}
+async function liveNuevoConsentimiento(){
+  let pts=[];try{const d=await liveGet('patients');pts=d.patients||[];}catch(e){}
+  if(!pts.length){toast({kind:'warning',title:'Sin pacientes',desc:'No hay pacientes disponibles.'});return;}
+  const PURP=[['ai_scribe','Escriba con IA (por sesión)'],['health_data','Datos de salud'],['reminders','Recordatorios (correo/SMS)'],['audio_retention','Retención de audio'],['supervision','Supervisión clínica']];
+  const ref='DOC-'+new Date().getFullYear()+'-'+Math.random().toString(36).slice(2,7).toUpperCase();
+  openModal({title:'Registrar consentimiento · base de datos real',size:'md',
+    body:`<div id="lco-ban"></div><div class="form-grid">
+      <div class="field full"><label for="lco_p">Paciente</label><select class="input" id="lco_p">${pts.map(p=>`<option value="${p.id}">${esc(p.family_name)}, ${esc(p.given_name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="lco_pur">Finalidad</label><select class="input" id="lco_pur">${PURP.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></div>
+      <div class="field"><label for="lco_gb">Otorgado por</label><select class="input" id="lco_gb"><option value="patient">Paciente</option><option value="legal_representative">Representante legal</option></select></div>
+      <div class="field full"><label for="lco_ref">Referencia del documento firmado</label><input class="input" id="lco_ref" value="${ref}"></div>
+      </div><p class="meta">Se registra el consentimiento con referencia al documento firmado (sin contenido clínico). Nunca hay grabación ni escucha encubierta.</p>`,
+    footer:`<button class="btn" type="button" data-close>Cancelar</button><button class="btn primary" type="button" data-ok>Registrar</button>`,
+    onOpen:(d,close)=>{d.querySelector('[data-ok]').onclick=async()=>{
+      const pid=d.querySelector('#lco_p').value,pur=d.querySelector('#lco_pur').value,gb=d.querySelector('#lco_gb').value,ref2=d.querySelector('#lco_ref').value.trim(),ban=d.querySelector('#lco-ban'),ok=d.querySelector('[data-ok]');
+      if(!ref2){ban.innerHTML=_lban('warning','Indique la referencia del documento firmado.');return;}
+      ok.disabled=true;
+      try{await livePost('create_consent',{patient_id:pid,purpose:pur,granted_by:gb,document_ref:ref2});close();toast({kind:'success',title:'Consentimiento registrado en la base real'});liveRenderConsents();}
+      catch(e){ok.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
+    };}});
+}
+function liveRevocarConsentimiento(id){
+  confirmDlg({title:'¿Revocar el consentimiento?',body:'Quedará como revocado en la base real (no se borra, se conserva la traza) y se registrará en la auditoría.',confirmLabel:'Revocar',cancelLabel:'Mantener',danger:true,
+    onConfirm:async()=>{try{await livePost('revoke_consent',{id});toast({kind:'success',title:'Consentimiento revocado en la base real'});liveRenderConsents();}catch(e){toast({kind:'warning',title:'No se pudo revocar',desc:String(e.message)});}}});
 }
 async function liveRenderAgenda(){
   const box=document.getElementById('live-agenda');if(!box)return;
@@ -1597,7 +1644,7 @@ function pacientes(arg){
   const list=S.patients.filter(p=>norm(p.name).includes(norm(pFilter.q))&&(!pFilter.pro||p.proId===pFilter.pro)&&(!pFilter.st||p.status===pFilter.st)&&(!pFilter.inc||consCount(p)<3)&&(!pFilter.mine||p.proId===pv));
   const cnt=s=>S.patients.filter(p=>p.status===s).length;
   $('#main').innerHTML=pageH('Pacientes',`${cnt('Activo')} activos · ${cnt('En espera')} en espera · ${cnt('Alta')} alta`,R().staff?`<button class="btn primary" onclick="nuevoPaciente()">${ICO('plus')}Nuevo paciente</button>`:'')+
-  `<div id="live-pac" style="margin-bottom:14px"></div><section class="panel"><div class="toolbar" role="search">
+  `<div id="live-pac" style="margin-bottom:14px"></div><div id="live-consent" style="margin-bottom:14px"></div><section class="panel"><div class="toolbar" role="search">
      <div class="tsearch">${ICO('search')}<label class="sr-only" for="pq">Buscar pacientes</label><input class="input" id="pq" placeholder="Buscar por nombre…" value="${esc(pFilter.q)}" oninput="pFilter.q=this.value;pacRefresh()"></div>
      <label class="sr-only" for="pf-pro">Profesional</label><select class="input" id="pf-pro" onchange="pFilter.pro=this.value;pacRefresh()"><option value="">Todos los profesionales</option>${S.pros.map(p=>`<option value="${p.id}" ${pFilter.pro===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
      <label class="sr-only" for="pf-st">Estado</label><select class="input" id="pf-st" onchange="pFilter.st=this.value;pacRefresh()"><option value="">Todos los estados</option>${['Activo','En espera','Alta'].map(s=>`<option ${pFilter.st===s?'selected':''}>${s}</option>`).join('')}</select>
