@@ -2344,12 +2344,16 @@ function graphIngest(pid,lines,date,scales,proName){
 /* ============================ Profesionales ============================ */
 function profesionales(){
   const n7=p=>S.appts.filter(a=>a.proId===p.id&&a.status!=='Cancelada'&&a.start>Date.now()&&a.start<Date.now()+7*DAY).length;
-  $('#main').innerHTML=pageH('Profesionales',`${S.pros.length} profesionales · disponibilidad semanal y ausencias`,R().staff?`<button class="btn primary" onclick="proForm()">${ICO('plus')}Nuevo profesional</button>`:'')+
+  // Con recepción conectada a la base real, la tarjeta «base real» es la única fuente
+  // de verdad (editar ahí actualiza en el acto). Se oculta la tabla demo local para
+  // que no haya dos listados del mismo profesional con horarios distintos.
+  const liveReception=live.on&&live.role==='reception';
+  $('#main').innerHTML=pageH('Profesionales',liveReception?'Gestión en la base de datos real · disponibilidad y ausencias':`${S.pros.length} profesionales · disponibilidad semanal y ausencias`,(R().staff&&!liveReception)?`<button class="btn primary" onclick="proForm()">${ICO('plus')}Nuevo profesional</button>`:'')+
   '<div id="live-pro" style="margin-bottom:20px"></div>'+
-  `<section class="panel"><div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Rol</th><th>Idiomas</th><th>Sala</th><th>Disponibilidad</th><th class="num">Pacientes</th><th class="num">Citas 7 días</th></tr></thead><tbody>
+  (liveReception?'':`<section class="panel"><div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Rol</th><th>Idiomas</th><th>Sala</th><th>Disponibilidad</th><th class="num">Pacientes</th><th class="num">Citas 7 días</th></tr></thead><tbody>
   ${S.pros.map(p=>`<tr class="click" onclick="if(!event.target.closest('button'))proDrawer('${p.id}')"><td class="main"><button class="rowlink" onclick="proDrawer('${p.id}')">${avatar(p.name,p.slot,24)}${esc(p.name)}</button>${(p.access&&p.access!=='activo')?' '+accessBadge(p.access):''}${p.absences.length?` <span class="badge warning">Ausencia</span>`:''}</td><td>${esc(p.role)}</td><td>${p.langs.map(l=>`<span class="badge">${l}</span>`).join(' ')}</td><td>${esc(p.room)}</td>
     <td>${miniAvail(p)}</td><td class="num">${S.patients.filter(x=>x.proId===p.id).length}</td><td class="num">${n7(p)}</td></tr>`).join('')}</tbody></table></div></section>
-  <p class="meta" style="margin-top:12px">El agente de agenda solo propone huecos dentro de la disponibilidad y fuera de las ausencias (POL-AG-01).</p>`;
+  <p class="meta" style="margin-top:12px">El agente de agenda solo propone huecos dentro de la disponibilidad y fuera de las ausencias (POL-AG-01).</p>`);
   if(live.on)setTimeout(function(){try{liveRenderPros();}catch(e){}},0);
 }
 function proShort(n){const x=n.trim().split(/\s+/);if(/^(Dra?\.|Lic\.)$/.test(x[0]))return x[0]+' '+(x[x.length-1]||'');return x[0]||n;}
