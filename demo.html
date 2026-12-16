@@ -1151,6 +1151,30 @@ function liveFirmarNota(id){
   confirmDlg({title:'¿Firmar la nota?',body:'Una vez firmada es inmutable: cualquier corrección se hace con una versión nueva. Queda en la auditoría.',confirmLabel:'Firmar',cancelLabel:'Cancelar',
     onConfirm:async()=>{try{await livePost('sign_note',{id});toast({kind:'success',title:'Nota firmada en la base real'});liveRenderAgenda();}catch(e){toast({kind:'warning',title:'No se pudo firmar',desc:String(e.message)});}}});
 }
+async function liveRenderAgg(){
+  const box=document.getElementById('live-agg');if(!box)return;
+  if(!live.on){box.innerHTML='';return;}
+  box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo agregados de la base real…</div></section>';
+  const head=(t,extra)=>`<div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap"><span class="badge success">${ICO('check',12)}BD real</span><b style="font-weight:600">${t}</b><span class="meta">${extra}</span></div>`;
+  try{
+    const d=await liveGet('aggregates');
+    if(d.denied||!d.aggregates){box.innerHTML=`<section class="panel">${head('Agregados · base real','identidad «'+esc(d.role||'')+'»')}<div class="meta" style="padding:12px 14px">Su rol no accede a estos agregados (mínimo privilegio).</div></section>`;return;}
+    const a=d.aggregates,k=a.k||5;
+    const AGG_LBL={active:'Activos',waiting:'En espera',discharged:'Alta',de:'Alemán',fr:'Francés',it:'Italiano',en:'Inglés',es:'Español',confirmed:'Confirmadas',tentative:'Tentativas',cancelled:'Canceladas',health_data:'Datos de salud',reminders:'Recordatorios',ai_scribe:'Escriba con IA',audio_retention:'Retención de audio',supervision:'Supervisión'};
+    const chips=(arr,noTrans)=>(arr||[]).map(c=>{const lab=AGG_LBL[c.key]||c.key;const val=c.suppressed?('<span class="badge" title="Grupo con menos de '+k+' personas · suprimido">&lt;'+k+'</span>'):('<b>'+c.n+'</b>');return '<span style="display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border:1px solid var(--divider);border-radius:999px;margin:0 6px 6px 0"'+(noTrans?' translate="no"':'')+'>'+esc(lab)+' '+val+'</span>';}).join('');
+    const grp=(t,arr,noTrans)=>`<div style="padding:10px 14px;border-bottom:1px solid var(--divider)"><div class="overline" style="margin-bottom:6px">${t}</div>${chips(arr,noTrans)||'<span class="meta">—</span>'}</div>`;
+    const kpi=(l,v)=>`<div style="flex:1 1 110px"><div class="kpi-value" translate="no">${v}</div><div class="meta">${l}</div></div>`;
+    box.innerHTML=`<section class="panel">${head('Agregados · base real','identidad «'+esc(d.role)+'» · k-anonimato k≥'+k)}
+      <div class="row" style="gap:16px;padding:14px;flex-wrap:wrap;border-bottom:1px solid var(--divider)">${kpi('Pacientes',a.patients_total)}${kpi('Activos',a.patients_active)}${kpi('Notas firmadas',a.notes_signed)}${kpi('Notas totales',a.notes_total)}</div>
+      ${grp('Pacientes por estado',a.patients_by_status)}
+      ${grp('Pacientes por idioma',a.patients_by_lang)}
+      ${grp('Citas por estado',a.appointments_by_status)}
+      ${grp('Consentimientos activos por finalidad',a.consents_active_by_purpose)}
+      ${grp('Carga por profesional',a.load_by_professional,true)}
+      <div class="meta" style="padding:10px 14px">Solo agregados: toda cifra de un grupo con menos de ${k} personas se suprime (&lt;${k}). La dirección no accede a ningún dato individual ni a contenido clínico; la base le deniega la lectura directa de las tablas (mínimo privilegio, P4).</div>
+    </section>`;
+  }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudieron leer los agregados en este momento.</span></div></section>';}
+}
 function escribaDraft(raw){
   const txt=(raw||'').replace(/\r/g,'').trim();
   if(!txt)return '';
@@ -1574,7 +1598,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
-  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();}});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();}});
 }
 function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
@@ -1720,7 +1744,8 @@ function panel(){
     <section class="panel"><div class="panel-h"><h2>Requiere su atención</h2><span class="count">${att.length}</span></div>
       ${att.length?`<ul style="list-style:none;margin:0;padding:0">${att.join('')}</ul>`:emptyState('checkc','Todo al día','No hay tareas, borradores ni propuestas pendientes para su rol.')}</section>
   </div>
-  ${role==='direccion'?`<div class="banner neutral" style="margin-top:24px">${ICO('info')}<span>La dirección ve solo agregados: no hay datos individuales de profesionales ni notas clínicas (P5, mínimo privilegio).</span></div>`:''}`;
+  ${role==='direccion'?`<div class="banner neutral" style="margin-top:24px">${ICO('info')}<span>La dirección ve solo agregados: no hay datos individuales de profesionales ni notas clínicas (P5, mínimo privilegio).</span></div><div id="live-agg" style="margin-top:16px"></div>`:''}`;
+  try{if(live.on)liveRenderAgg();}catch(e){}
 }
 function doneTask(id){const t=S.tasks.find(x=>x.id===id);if(!t)return;t.done=true;audit('Tarea completada',t.title,{kind:'tarea'});save();toast({title:'Tarea marcada como hecha',action:{label:'Deshacer',fn:()=>{t.done=false;save();render();}}});render();}
 
