@@ -1492,6 +1492,40 @@ function liveDelAbs(id){
   confirmDlg({title:'¿Quitar esta ausencia?',body:(a?esc(a.professional_name)+' · '+esc(a.reason)+' ('+esc(absFmt(a.from))+')':'')+'. Queda registrado en la auditoría.',confirmLabel:'Quitar',cancelLabel:'Cancelar',danger:true,
     onConfirm:async()=>{try{await livePost('remove_absence',{id});toast({kind:'info',title:'Ausencia eliminada'});liveRenderAbs();}catch(e){toast({kind:'warning',title:'No se pudo quitar',desc:String(e.message)});}}});
 }
+let liveAccess=[];
+const ACC_LBL={pending:['warning','Pendiente'],active:['success','Activo'],suspended:['danger','Suspendido']};
+async function liveRenderAdmin(){
+  const box=document.getElementById('live-admin');if(!box)return;
+  if(!live.on||live.role!=='admin'){box.innerHTML='';return;}
+  box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo accesos de la base real…</div></section>';
+  try{
+    const d=await liveGet('access');liveAccess=d.access||[];
+    const by=s=>liveAccess.filter(p=>p.access===s).length;
+    const badge=a=>{const m=ACC_LBL[a]||ACC_LBL.active;return `<span class="badge ${m[0]}">${esc(m[1])}</span>`;};
+    const acts=p=>{const a=p.access;return `<div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:wrap">`+
+      (a==='pending'?`<button class="btn sm primary" onclick="liveSetAccess('${esc(p.id)}','active')">${ICO('check',13)}Validar</button>`:'')+
+      (a==='suspended'?`<button class="btn sm primary" onclick="liveSetAccess('${esc(p.id)}','active')">${ICO('check',13)}Reactivar</button>`:'')+
+      (a==='active'?`<button class="btn sm ghost" style="color:var(--danger)" onclick="liveSetAccess('${esc(p.id)}','suspended')">Suspender</button>`:'')+
+      `</div>`;};
+    const rows=liveAccess.map(p=>`<tr><td class="main" translate="no">${esc(p.display_name)}<div class="meta" translate="no">${esc(p.specialty||'—')} · ${(p.languages||[]).map(l=>String(l).toUpperCase()).join('/')||'—'}</div></td><td>${badge(p.access)}</td><td class="num">${p.patients}</td><td class="num">${p.appointments}</td><td>${acts(p)}</td></tr>`).join('');
+    box.innerHTML=`<section class="panel">
+      <div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap">
+        <span class="badge success">${ICO('check',12)}BD real</span><b style="font-weight:600">Accesos de profesionales · base real</b>
+        <span class="meta">identidad «${esc(live.role)}» · validar / suspender; cada cambio queda en auditoría (P6)</span>
+        <span class="sp"></span>
+        <span class="badge success">${by('active')} activos</span> <span class="badge warning">${by('pending')} pendientes</span> <span class="badge danger">${by('suspended')} suspendidos</span></div>
+      <div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Acceso</th><th class="num">Pacientes</th><th class="num">Citas</th><th></th></tr></thead>
+        <tbody>${rows||'<tr><td colspan="5" class="meta" style="padding:14px">Sin profesionales.</td></tr>'}</tbody></table></div>
+      <div class="meta" style="padding:10px 14px">${ICO('shield',12)} Mínimo privilegio: un profesional recién creado nace «pendiente» y solo entra a la plataforma cuando administración lo valida; la base **bloquea el inicio de sesión** de quien no esté activo. «Suspender» no borra nada (conserva historial, citas y notas). Administración no ve datos de pacientes, solo recuentos.</div>
+    </section>`;
+  }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer la base: '+esc(String(e.message||e))+'</span></div></section>';}
+}
+function liveSetAccess(id,access){
+  const p=liveAccess.find(x=>x.id===id);
+  const doIt=async()=>{try{await livePost('set_professional_access',{staff_id:id,access});toast({kind:access==='active'?'success':'info',title:access==='active'?'Acceso validado':'Acceso suspendido',desc:p?esc(p.display_name):''});liveRenderAdmin();}catch(e){toast({kind:'warning',title:'No se pudo cambiar el acceso',desc:String(e.message)});}};
+  if(access==='suspended'){confirmDlg({title:'¿Suspender el acceso de '+(p?esc(p.display_name):'')+'?',body:'No podrá iniciar sesión en la plataforma. Su historial, citas y notas se conservan. Queda registrado en la auditoría.',confirmLabel:'Suspender acceso',cancelLabel:'Cancelar',danger:true,onConfirm:doIt});}
+  else doIt();
+}
 function escribaDraft(raw){
   const txt=(raw||'').replace(/\r/g,'').trim();
   if(!txt)return '';
@@ -1915,7 +1949,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
-  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda'){liveRenderAgenda();liveRenderAbs();}else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();else if(view==='privacidad')liveRenderPrivacy();else if(view==='profesionales')liveRenderPros();}});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda'){liveRenderAgenda();liveRenderAbs();}else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();else if(view==='privacidad')liveRenderPrivacy();else if(view==='profesionales')liveRenderPros();else if(view==='admin')liveRenderAdmin();}});
 }
 function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
@@ -2333,6 +2367,7 @@ function administracion(){
   const act1=p=>{const a=p.access||'activo';return `<div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:wrap">${a==='pendiente'?`<button class="btn sm primary" onclick="validarAcceso('${p.id}')">Validar</button>`:''}${a==='activo'?`<button class="btn sm" onclick="suspenderAcceso('${p.id}')">Suspender</button>`:''}${a==='suspendido'?`<button class="btn sm primary" onclick="reactivarAcceso('${p.id}')">Reactivar</button>`:''}<button class="btn sm ghost" onclick="proForm('${p.id}')">Editar</button><button class="btn sm ghost" onclick="proDrawer('${p.id}')">Ficha</button></div>`;};
   const row=p=>`<tr><td class="main">${avatar(p.name,p.slot,24)} ${esc(p.name)}<div class="meta">${esc(p.role)} · ${esc(p.room||'—')} · ${(p.langs||[]).join('/')}</div></td><td>${accessBadge(p.access)}</td><td class="num">${S.patients.filter(x=>x.proId===p.id).length}</td><td>${act1(p)}</td></tr>`;
   $('#main').innerHTML=pageH('Administración','Accesos de profesionales · orquestación del sistema',`<button class="btn primary" onclick="proForm()">${ICO('plus')}Nuevo profesional</button>`)+
+   '<div id="live-admin" style="margin-bottom:24px"></div>'+
    `<div class="kpis" style="margin-bottom:24px">
      <div class="kpi"><div class="overline">Profesionales</div><div class="kpi-value">${pros.length}</div><div class="meta">en el sistema</div></div>
      <div class="kpi"><div class="overline">Accesos activos</div><div class="kpi-value">${act.length}</div></div>
@@ -2345,6 +2380,7 @@ function administracion(){
       ${PROFILES.map(pf=>{if(pf.k==='admin')return `<div style="border:1px solid var(--divider);border-radius:10px;padding:12px 14px"><div class="row" style="justify-content:space-between"><b>${pf.l}</b><span class="badge success">Acceso total</span></div><p class="meta" style="margin:4px 0 0">Ve y gestiona todos los módulos. No puede restringirse.</p></div>`;const allow=(S.perms&&S.perms[pf.k])||PERM_DEFAULTS[pf.k]||[];return `<div style="border:1px solid var(--divider);border-radius:10px;padding:12px 14px"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>${pf.l}</b><span class="meta" id="pc-${pf.k}">${allow.length} de ${VIEWS.filter(v=>v.k!=='admin').length} módulos</span></div><div class="row" style="flex-wrap:wrap;gap:8px 14px">${VIEWS.filter(v=>v.k!=='admin').map(v=>`<label class="check" style="margin:0"><input type="checkbox" ${allow.includes(v.k)?'checked':''} ${v.k==='panel'?'disabled title="Base: siempre visible"':''} onchange="permToggle('${pf.k}','${v.k}',this.checked)"> ${esc(v.l)}</label>`).join('')}</div></div>`;}).join('')}
     </div></section>
     <p class="meta" style="margin-top:12px">${ICO('shield',13)} Mínimo privilegio: un profesional solo entra a la plataforma cuando el administrador valida su acceso. «Suspender» bloquea el acceso sin borrar su historial, citas ni notas. Los permisos por módulo acotan además qué ve cada perfil.</p>`;
+  if(live.on)setTimeout(function(){try{liveRenderAdmin();}catch(e){}},0);
 }
 function validarAcceso(id){const p=pro(id);if(!p)return;p.access='activo';audit('Acceso de profesional validado',p.name,{kind:'sesion'});if(S.tasks)S.tasks.filter(t=>t.queue==='admin'&&t.ref===id).forEach(t=>t.done=true);save();toast({title:'Acceso validado',desc:esc(p.name)+' ya puede acceder.'});administracion();}
 function reactivarAcceso(id){const p=pro(id);if(!p)return;p.access='activo';audit('Acceso de profesional reactivado',p.name,{kind:'sesion'});save();toast({title:'Acceso reactivado',desc:esc(p.name)});administracion();}
