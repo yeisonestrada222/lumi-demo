@@ -1126,7 +1126,10 @@ function liveNuevoPaciente(){
       const gn=d.querySelector('#lp_gn').value.trim(),fn=d.querySelector('#lp_fn').value.trim(),bd=d.querySelector('#lp_bd').value,lang=d.querySelector('#lp_lang').value,ban=d.querySelector('#lp-ban'),ok=d.querySelector('[data-ok]');
       if(!gn||!fn||!bd){ban.innerHTML=_lban('warning','Complete nombre, apellidos y fecha.');return;}
       ok.disabled=true;
-      try{await livePost('create_patient',{given_name:gn,family_name:fn,birth_date:bd,lang});close();toast({kind:'success',title:'Paciente creado en la base real',desc:gn+' '+fn});liveRenderPatients();}
+      try{const r=await livePost('create_patient',{given_name:gn,family_name:fn,birth_date:bd,lang});close();
+        const a=r&&r.assigned;
+        toast(a?{kind:'success',title:'Paciente creado y asignado',desc:`${gn} ${fn} · profesional de referencia: ${a.name}`}:{kind:'warning',title:'Paciente creado · sin asignar',desc:`${gn} ${fn} · ningún profesional atiende en ese idioma; asígnelo manualmente.`});
+        liveRenderPatients();}
       catch(e){ok.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
     };}});
 }
@@ -2246,19 +2249,23 @@ function npMinor(){const d=$('#np_d').value;const m=d&&age(d)<18;$('#np-rep').cl
 function fieldErr(id,msg){const i=$('#'+id),e=$('#'+id+'-e');if(!i||!e)return;if(msg){i.setAttribute('aria-invalid','true');e.innerHTML=`<span class="err">${ICO('warn',14)}${esc(msg)}</span>`;}else{i.removeAttribute('aria-invalid');e.innerHTML='';}}
 // Horas de disponibilidad semanal de un profesional (suma de sus franjas).
 function proWeeklyHours(p){let h=0;const a=(p&&p.avail)||{};for(const d in a)(a[d]||[]).forEach(r=>h+=Math.max(0,(r[1]||0)-(r[0]||0)));return h;}
+function proLoad(p){return (S.patients||[]).filter(x=>x.proId===p.id).length;}
+// Capacidad efectiva = disponibilidad semanal (min) − penalización por carga actual.
+// Mismo criterio que el motor de la base real (arve.match_professional).
+function proCapacity(p){return proWeeklyHours(p)*60 - 40*proLoad(p);}
 const LANG_FULL={DE:'alemán',FR:'francés',IT:'italiano',EN:'inglés',ES:'español'};
 // Asignación coherente por idioma: solo se ofrecen profesionales que atienden en el
-// idioma del paciente, ordenados por disponibilidad (por defecto, el de más horas). Si
+// idioma del paciente, ordenados por capacidad efectiva (disponibilidad y carga). Si
 // solo hay uno, se asigna sí o sí (selector bloqueado). Si no hay ninguno, se avisa.
 function npSyncPro(){const sel=$('#np_p');if(!sel)return;
   const lang=($('#np_l')&&$('#np_l').value)||'ES';
-  const speakers=S.pros.filter(p=>(p.langs||[]).includes(lang)).sort((a,b)=>proWeeklyHours(b)-proWeeklyHours(a));
-  const list=speakers.length?speakers:S.pros.slice().sort((a,b)=>proWeeklyHours(b)-proWeeklyHours(a));
-  sel.innerHTML=list.map(p=>`<option value="${p.id}">${esc(p.name)} · ${esc((p.langs||[]).join('/'))} · ${proWeeklyHours(p)} h/sem</option>`).join('');
+  const speakers=S.pros.filter(p=>(p.langs||[]).includes(lang)).sort((a,b)=>proCapacity(b)-proCapacity(a));
+  const list=speakers.length?speakers:S.pros.slice().sort((a,b)=>proCapacity(b)-proCapacity(a));
+  sel.innerHTML=list.map(p=>`<option value="${p.id}">${esc(p.name)} · ${esc((p.langs||[]).join('/'))} · ${proWeeklyHours(p)} h/sem · ${proLoad(p)} pac.</option>`).join('');
   sel.value=list[0].id; sel.disabled=(speakers.length===1);
   const note=$('#np-pro-note');if(!note)return;const L=LANG_FULL[lang]||lang;
   if(speakers.length===1)note.innerHTML=`${ICO('check',13)} Único profesional que atiende en ${L}: se asigna <b translate="no">${esc(speakers[0].name)}</b> (obligatorio por idioma).`;
-  else if(speakers.length>1)note.innerHTML=`${ICO('info',13)} ${speakers.length} profesionales atienden en ${L}. Por defecto, el de mayor disponibilidad (<b translate="no">${esc(speakers[0].name)}</b>, ${proWeeklyHours(speakers[0])} h/sem).`;
+  else if(speakers.length>1)note.innerHTML=`${ICO('info',13)} ${speakers.length} profesionales atienden en ${L}. Por defecto, el de mayor capacidad efectiva —disponibilidad y carga— (<b translate="no">${esc(speakers[0].name)}</b>, ${proWeeklyHours(speakers[0])} h/sem, ${proLoad(speakers[0])} pac.).`;
   else note.innerHTML=`<span class="err">${ICO('warn',13)} Ningún profesional atiende en ${L}. Asigne manualmente y prevea intérprete o acogida multilingüe.</span>`;
 }
 function guardarPaciente(close){const n=$('#np_n').value.trim(),dob=$('#np_d').value,minor=dob&&age(dob)<18,rep=$('#np_r').value.trim();const errs=[];
