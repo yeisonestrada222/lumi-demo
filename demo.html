@@ -818,10 +818,11 @@ function seed(){
   const pros=[
     {id:'p1',name:'Dra. Anna Keller',short:'Dra. Keller',role:'Psiquiatra',langs:['DE','EN'],slot:1,room:'Sala 1',avail:std,supConsent:true,absences:[]},
     {id:'p2',name:'Lic. Marc Dubois',short:'Lic. Dubois',role:'Psicólogo',langs:['FR','DE'],slot:2,room:'Sala 2',avail:{1:[[9,18]],2:[[9,18]],3:[[9,18]],4:[[9,18]],5:[[9,17]]},supConsent:true,absences:[]},
-    {id:'p3',name:'Sofia Rossi',short:'S. Rossi',role:'Psicoterapeuta',langs:['IT','DE','ES'],slot:3,room:'Sala 3',avail:{1:[[8,16]],2:[[8,16]],3:[[8,16]],4:[[8,16]],5:[[8,16]]},supConsent:true,absences:[]},
+    {id:'p3',name:'Sofia Rossi',short:'S. Rossi',role:'Psicoterapeuta',langs:['IT','DE'],slot:3,room:'Sala 3',avail:{1:[[8,16]],2:[[8,16]],3:[[8,16]],4:[[8,16]],5:[[8,16]]},supConsent:true,absences:[]},
     {id:'p4',name:'Lukas Meier',short:'L. Meier',role:'Enfermería psiquiátrica',langs:['DE'],slot:4,room:'Consultorio B',avail:{1:[[8,15]],2:[[8,15]],3:[[8,15]],4:[[8,15]],5:[[8,15]]},supConsent:false,absences:[]},
     {id:'p5',name:'Dr. Jan Novak',short:'Dr. Novak',role:'Psicólogo',langs:['DE','EN'],slot:5,room:'Sala 4',avail:{1:[[9,17]],3:[[9,17]],4:[[9,17]]},supConsent:true,absences:[]},
     {id:'p6',name:'Lic. Claire Fontaine',short:'Lic. Fontaine',role:'Psicoterapeuta',langs:['FR','IT'],slot:6,room:'Sala 5',avail:{2:[[8,16]],3:[[8,16]],5:[[8,16]]},supConsent:true,absences:[]},
+    {id:'p7',name:'Lic. Julián Soto',short:'Lic. Soto',role:'Psicólogo clínico',langs:['ES'],slot:5,room:'Consultorio A',avail:{1:[[8,13],[14,18]],2:[[8,13],[14,18]],3:[[8,13],[14,18]],4:[[8,13],[14,18]],5:[[8,14]]},supConsent:true,absences:[]},
   ];
   const cAt=now-40*DAY;
   const C=(o)=>{const r={};CONS_KEYS.forEach(k=>r[k]={v:!!o[k],ts:o[k]?cAt+Math.floor(Math.random()*5)*DAY:null,ver:o[k]?DOC_VER:null,by:o[k]?'Paciente (firma electrónica)':null});return r;};
@@ -2228,9 +2229,9 @@ function nuevoPaciente(){
   openModal({title:'Nuevo paciente',size:'md',body:`<div id="np-sum"></div><form id="np-f" class="form-grid" novalidate>
     <div class="field full"><label for="np_n">Nombre completo</label><input class="input" id="np_n" aria-describedby="np_n-e" autocomplete="off"><span id="np_n-e"></span></div>
     <div class="field"><label for="np_d">Fecha de nacimiento</label><input class="input" id="np_d" type="date" aria-describedby="np_d-e" onchange="npMinor()"><span id="np_d-e"></span></div>
-    <div class="field"><label for="np_l">Idioma</label><select class="input" id="np_l">${['DE','FR','IT','EN','ES'].map(l=>`<option>${l}</option>`).join('')}</select></div>
+    <div class="field"><label for="np_l">Idioma</label><select class="input" id="np_l" onchange="npSyncPro()">${['DE','FR','IT','EN','ES'].map(l=>`<option>${l}</option>`).join('')}</select></div>
     <div class="field"><label for="np_e">Correo <span class="opt">(opcional)</span></label><input class="input" id="np_e" type="email"></div>
-    <div class="field"><label for="np_p">Profesional de referencia</label><select class="input" id="np_p">${S.pros.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+    <div class="field full"><label for="np_p">Profesional de referencia</label><select class="input" id="np_p"></select><div id="np-pro-note" class="meta" style="margin-top:4px"></div></div>
     <div class="field full hidden" id="np-rep"><label for="np_r">Representante legal (obligatorio para menores)</label><input class="input" id="np_r" aria-describedby="np_r-e"><span id="np_r-e"></span></div>
     <div class="full"><div class="overline" style="margin:4px 0">Base del tratamiento</div>
       <label class="check"><input type="checkbox" id="np_c" onchange="$('#np-save').disabled=!this.checked"> Se entregó el aviso de privacidad ${DOC_VER} en el idioma del paciente (base: contrato de tratamiento y ley cantonal)</label>
@@ -2238,11 +2239,28 @@ function nuevoPaciente(){
       ${['recordatorios','canal_sms','escriba','audio','supervision'].map(k=>`<label class="check"><input type="checkbox" class="np-cons" value="${k}"> ${esc(CONS[k].l)}</label>`).join('')}
     </div></form>`,
     footer:`<span class="help left" id="np-help">${ICO('info',14)} Marque la entrega del aviso de privacidad para guardar.</span><button class="btn" data-close>Cancelar</button><button class="btn primary" id="np-save" disabled>Guardar</button>`,
-    onOpen:(d,close)=>{$('#np-save',d).onclick=()=>guardarPaciente(close);setTimeout(()=>$('#np_n').focus(),30);
+    onOpen:(d,close)=>{$('#np-save',d).onclick=()=>guardarPaciente(close);npSyncPro();setTimeout(()=>$('#np_n').focus(),30);
       $$('input',d).forEach(i=>i.addEventListener('blur',()=>{if(i.id==='np_n'&&!i.value.trim())fieldErr('np_n','Introduzca el nombre completo');else if(i.id==='np_n')fieldErr('np_n','');}));}});}
 function npMinor(){const d=$('#np_d').value;const m=d&&age(d)<18;$('#np-rep').classList.toggle('hidden',!m);$$('.np-cons').forEach(c=>{if(['escriba','audio','supervision'].includes(c.value)){c.disabled=m;if(m)c.checked=false;c.parentElement.classList.toggle('disabled',m);}});
   if(m&&!$('#np-minor-note')){$('#np-rep').insertAdjacentHTML('afterend',`<div class="banner danger full" id="np-minor-note">${ICO('lock')}<span>Menor de edad: escriba, audio y supervisión bloqueados hasta registrar el consentimiento del representante legal.</span></div>`);}else if(!m&&$('#np-minor-note'))$('#np-minor-note').remove();}
 function fieldErr(id,msg){const i=$('#'+id),e=$('#'+id+'-e');if(!i||!e)return;if(msg){i.setAttribute('aria-invalid','true');e.innerHTML=`<span class="err">${ICO('warn',14)}${esc(msg)}</span>`;}else{i.removeAttribute('aria-invalid');e.innerHTML='';}}
+// Horas de disponibilidad semanal de un profesional (suma de sus franjas).
+function proWeeklyHours(p){let h=0;const a=(p&&p.avail)||{};for(const d in a)(a[d]||[]).forEach(r=>h+=Math.max(0,(r[1]||0)-(r[0]||0)));return h;}
+const LANG_FULL={DE:'alemán',FR:'francés',IT:'italiano',EN:'inglés',ES:'español'};
+// Asignación coherente por idioma: solo se ofrecen profesionales que atienden en el
+// idioma del paciente, ordenados por disponibilidad (por defecto, el de más horas). Si
+// solo hay uno, se asigna sí o sí (selector bloqueado). Si no hay ninguno, se avisa.
+function npSyncPro(){const sel=$('#np_p');if(!sel)return;
+  const lang=($('#np_l')&&$('#np_l').value)||'ES';
+  const speakers=S.pros.filter(p=>(p.langs||[]).includes(lang)).sort((a,b)=>proWeeklyHours(b)-proWeeklyHours(a));
+  const list=speakers.length?speakers:S.pros.slice().sort((a,b)=>proWeeklyHours(b)-proWeeklyHours(a));
+  sel.innerHTML=list.map(p=>`<option value="${p.id}">${esc(p.name)} · ${esc((p.langs||[]).join('/'))} · ${proWeeklyHours(p)} h/sem</option>`).join('');
+  sel.value=list[0].id; sel.disabled=(speakers.length===1);
+  const note=$('#np-pro-note');if(!note)return;const L=LANG_FULL[lang]||lang;
+  if(speakers.length===1)note.innerHTML=`${ICO('check',13)} Único profesional que atiende en ${L}: se asigna <b translate="no">${esc(speakers[0].name)}</b> (obligatorio por idioma).`;
+  else if(speakers.length>1)note.innerHTML=`${ICO('info',13)} ${speakers.length} profesionales atienden en ${L}. Por defecto, el de mayor disponibilidad (<b translate="no">${esc(speakers[0].name)}</b>, ${proWeeklyHours(speakers[0])} h/sem).`;
+  else note.innerHTML=`<span class="err">${ICO('warn',13)} Ningún profesional atiende en ${L}. Asigne manualmente y prevea intérprete o acogida multilingüe.</span>`;
+}
 function guardarPaciente(close){const n=$('#np_n').value.trim(),dob=$('#np_d').value,minor=dob&&age(dob)<18,rep=$('#np_r').value.trim();const errs=[];
   fieldErr('np_n',n?'':'Introduzca el nombre completo');if(!n)errs.push('np_n');
   fieldErr('np_d',dob?'':'Indique la fecha de nacimiento (se usa para detectar menores)');if(!dob)errs.push('np_d');
