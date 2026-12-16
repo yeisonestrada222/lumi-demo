@@ -1100,7 +1100,7 @@ async function liveRenderAgenda(){
     else{const rows=ap.appointments||[];citas=`<section class="panel">${head('Citas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'identidad «'+esc(ap.role)+'» · RLS por rol')}${(live.role==='reception'||live.role==='professional')?`<div style="padding:8px 14px"><button class="btn sm primary" onclick="liveNuevaCita()">${ICO('plus',12)}Nueva cita</button></div>`:''}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Cuándo</th><th>Paciente</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${rows.map(a=>{const dur=Math.round((new Date(a.finish)-new Date(a.start))/60000)||50;const cx=a.status==='cancelled';return `<tr${cx?' style="opacity:.55"':''}><td class="main">${esc(fdt(a.start))}</td><td>${esc(a.patient)}</td><td>${esc(ST[a.status]||a.status)}</td><td style="text-align:right;white-space:nowrap">${cx?'':`<button class="btn sm" onclick="liveMoverCita('${a.id}','${a.start}',${dur})">Mover</button> <button class="btn sm danger" onclick="liveCancelarCita('${a.id}')">Cancelar</button>`}</td></tr>`;}).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin citas para esta identidad.</div>'}</section>`;}
     let notas;
     if(no.denied){notas=`<section class="panel">${head('Notas clínicas · base real','','identidad «'+esc(no.role||ap.role)+'»')}<div class="meta" style="padding:12px 14px">Solo el profesional tratante accede a las notas clínicas (clase C3).</div></section>`;}
-    else{const rows=no.notes||[];notas=`<section class="panel">${head('Notas clínicas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'solo metadatos · nunca el texto')}${live.role==='professional'?`<div style="padding:8px 14px"><button class="btn sm primary" onclick="liveNuevaNota()">${ICO('plus',12)}Añadir nota</button></div>`:''}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Paciente</th><th>Estado</th><th>Origen</th><th>Firmada</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${rows.map(n=>`<tr><td class="main">${esc(n.patient)}</td><td>${esc(ST[n.status]||n.status)}</td><td>${n.ai_drafted?'Borrador de IA':'Manual'}</td><td>${n.signed_at?esc(fday(n.signed_at)):'—'}</td><td style="text-align:right">${n.status==='draft'?`<button class="btn sm" onclick="liveFirmarNota('${n.id}')">Firmar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin notas para esta identidad.</div>'}<div class="meta" style="padding:8px 14px">El contenido clínico nunca sale de la base: aquí solo se listan metadatos.</div></section>`;}
+    else{const rows=no.notes||[];notas=`<section class="panel">${head('Notas clínicas · base real',rows.length+' visible'+(rows.length===1?'':'s'),'solo metadatos · nunca el texto')}${live.role==='professional'?`<div style="padding:8px 14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm primary" onclick="liveEscriba()">${ICO('mic',12)}Escriba de IA</button><button class="btn sm" onclick="liveNuevaNota()">${ICO('plus',12)}Nota manual</button></div>`:''}${rows.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Paciente</th><th>Estado</th><th>Origen</th><th>Firmada</th><th><span class="sr-only">Acciones</span></th></tr></thead><tbody>${rows.map(n=>`<tr><td class="main">${esc(n.patient)}</td><td>${esc(ST[n.status]||n.status)}</td><td>${n.ai_drafted?'Borrador de IA':'Manual'}</td><td>${n.signed_at?esc(fday(n.signed_at)):'—'}</td><td style="text-align:right">${n.status==='draft'?`<button class="btn sm" onclick="liveFirmarNota('${n.id}')">Firmar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="padding:12px 14px">Sin notas para esta identidad.</div>'}<div class="meta" style="padding:8px 14px">El contenido clínico nunca sale de la base: aquí solo se listan metadatos.</div></section>`;}
     box.innerHTML=`<div class="stack">${citas}${notas}</div>`;
   }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer de la base real en este momento.</span></div></section>';}
 }
@@ -1150,6 +1150,59 @@ async function liveNuevaNota(){
 function liveFirmarNota(id){
   confirmDlg({title:'¿Firmar la nota?',body:'Una vez firmada es inmutable: cualquier corrección se hace con una versión nueva. Queda en la auditoría.',confirmLabel:'Firmar',cancelLabel:'Cancelar',
     onConfirm:async()=>{try{await livePost('sign_note',{id});toast({kind:'success',title:'Nota firmada en la base real'});liveRenderAgenda();}catch(e){toast({kind:'warning',title:'No se pudo firmar',desc:String(e.message)});}}});
+}
+function escribaDraft(raw){
+  const txt=(raw||'').replace(/\r/g,'').trim();
+  if(!txt)return '';
+  const lines=txt.split('\n').map(s=>s.trim()).filter(Boolean);
+  const resto=[],plan=[],riesgo=[];
+  const rPlan=/\b(plan|pr[oó]xim|cita|seguimiento|control|revisi[oó]n|tarea|deriv|receta|medicaci|dosis|ajust|psicoeduca)/i;
+  const rRisk=/\b(riesgo|ideaci|autolesi|suicid|crisis|urgenc|peligro|alarma)/i;
+  const motivo=lines[0];
+  lines.slice(1).forEach(l=>{ if(rRisk.test(l))riesgo.push(l); else if(rPlan.test(l))plan.push(l); else resto.push(l); });
+  const bl=arr=>arr.map(l=>'· '+l).join('\n');
+  const sec=[];
+  sec.push('MOTIVO DE CONSULTA\n'+motivo);
+  sec.push('EVOLUCIÓN Y OBSERVACIONES\n'+(resto.length?bl(resto):'—'));
+  if(riesgo.length)sec.push('VALORACIÓN DE RIESGO\n'+bl(riesgo));
+  sec.push('PLAN\n'+(plan.length?bl(plan):'Pendiente de definir en la sesión.'));
+  return sec.join('\n\n');
+}
+async function liveEscriba(){
+  let pts=[],cons=[];
+  try{const[dp,dc]=await Promise.all([liveGet('patients'),liveGet('consents')]);pts=dp.patients||[];cons=dc.consents||[];}catch(e){toast({kind:'warning',title:'No se pudo leer de la base',desc:String(e.message)});return;}
+  const activos=new Set(cons.filter(c=>c.purpose==='ai_scribe'&&!c.revoked_at).map(c=>c.patient_id));
+  const elig=pts.filter(p=>activos.has(p.id));
+  if(!elig.length){toast({kind:'warning',title:'Sin consentimiento de escriba',desc:'Ningún paciente asignado tiene un consentimiento «ai_scribe» activo. Recepción debe registrarlo antes.'});return;}
+  const ind=`<div class="banner" style="margin-bottom:12px;background:rgba(16,167,117,.08);border:1px solid rgba(16,167,117,.35);color:var(--text)"><span style="display:inline-flex;flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:#10a775;animation:escPulse 1.8s infinite"></span><span><b>Escriba activo</b> · sesión con consentimiento <code>ai_scribe</code> · <b>sin grabación</b>: usted captura la sesión, el escriba solo organiza lo que introduce.</span></div><style>@keyframes escPulse{0%{box-shadow:0 0 0 0 rgba(16,167,117,.5)}70%{box-shadow:0 0 0 7px rgba(16,167,117,0)}100%{box-shadow:0 0 0 0 rgba(16,167,117,0)}}</style>`;
+  openModal({title:'Escriba de IA · sesión con consentimiento',size:'md',
+    body:`${ind}<div id="es-ban"></div><div class="form-grid">
+      <div class="field full"><label for="es_p">Paciente (con escriba consentido)</label><select class="input" id="es_p">${elig.map(p=>`<option value="${p.id}">${esc(p.family_name)}, ${esc(p.given_name)}</option>`).join('')}</select></div>
+      <div class="field full"><label for="es_raw">Apuntes de la sesión (dictado o notas)</label><textarea class="input" id="es_raw" rows="5" placeholder="Primera línea = motivo. Escriba lo observado; mencione plan, próxima cita o riesgo si procede…"></textarea></div>
+      <div class="field full"><button class="btn sm" type="button" id="es_gen">${ICO('edit',12)}Generar borrador</button></div>
+      <div class="field full" id="es_draftwrap" style="display:none"><label for="es_draft">Borrador propuesto por el escriba · revise y edite</label><textarea class="input" id="es_draft" rows="9" translate="no" spellcheck="false"></textarea><p class="meta" style="margin-top:4px">La IA propone, usted aprueba. Nada se guarda hasta que apruebe; el contenido se arma en su dispositivo y no sale a ninguna IA externa (P1/P3).</p></div>
+      </div>`,
+    footer:`<button class="btn" type="button" data-close>Descartar</button><button class="btn" type="button" data-draft disabled>Guardar borrador</button><button class="btn primary" type="button" data-sign disabled>Aprobar y firmar</button>`,
+    onOpen:(d,close)=>{
+      const raw=d.querySelector('#es_raw'),dw=d.querySelector('#es_draftwrap'),dr=d.querySelector('#es_draft'),ban=d.querySelector('#es-ban');
+      const bDraft=d.querySelector('[data-draft]'),bSign=d.querySelector('[data-sign]');
+      d.querySelector('#es_gen').onclick=()=>{
+        const t=raw.value.trim();if(!t){ban.innerHTML=_lban('warning','Escriba primero los apuntes de la sesión.');return;}
+        ban.innerHTML='';dr.value=escribaDraft(t);dw.style.display='';bDraft.disabled=false;bSign.disabled=false;dr.focus();
+      };
+      const save=async(sign)=>{
+        const pid=d.querySelector('#es_p').value,body=dr.value.trim();
+        if(!body){ban.innerHTML=_lban('warning','Genere y revise el borrador antes de guardar.');return;}
+        bDraft.disabled=true;bSign.disabled=true;
+        try{
+          const r=await livePost('create_note',{patient_id:pid,body,ai_drafted:true});
+          if(sign){await livePost('sign_note',{id:r.note.id});}
+          close();toast({kind:'success',title:sign?'Nota del escriba firmada en la base real':'Borrador del escriba guardado en la base real'});liveRenderAgenda();
+        }catch(e){bDraft.disabled=false;bSign.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
+      };
+      bDraft.onclick=()=>save(false);
+      bSign.onclick=()=>save(true);
+    }});
 }
 async function liveNuevaCita(){
   let pts=[],pros=[];
