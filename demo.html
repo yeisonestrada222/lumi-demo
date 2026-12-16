@@ -1175,6 +1175,55 @@ async function liveRenderAgg(){
     </section>`;
   }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudieron leer los agregados en este momento.</span></div></section>';}
 }
+async function liveRenderSupervision(){
+  const box=document.getElementById('live-sup');if(!box)return;
+  if(!live.on){box.innerHTML='';return;}
+  const head=(t,extra)=>`<div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap"><span class="badge success">${ICO('check',12)}BD real</span><b style="font-weight:600">${t}</b><span class="meta">${extra}</span></div>`;
+  const LANG={de:'Alemán',fr:'Francés',it:'Italiano',en:'Inglés',es:'Español'};
+  if(live.role==='professional'){
+    box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo su participación de la base real…</div></section>';
+    try{
+      const d=await liveGet('me');const on=d.supervision_opt_in===true;
+      box.innerHTML=`<section class="panel">${head('Mi participación en supervisión · base real','identidad «'+esc(live.role)+'»')}
+        <div class="row" style="padding:14px;gap:12px;align-items:center;flex-wrap:wrap">
+          <label class="switch"><input type="checkbox" ${on?'checked':''} onchange="liveSetSupervision(this.checked,this)"><span style="font-size:13px;color:var(--text)">Participar en la supervisión clínica asistida</span></label>
+          <span class="badge ${on?'success':''}">${on?'Participa':'No participa'}</span>
+          <span class="sp"></span><span class="meta">Voluntario: puede retirarse en cualquier momento, sin consecuencias laborales.</span>
+        </div>
+        <div class="meta" style="padding:0 14px 14px">Mientras participa, su supervisor ve —de forma seudonimizada y solo con el consentimiento «supervisión» del propio paciente— los casos que atiende, para la revisión clínica. Nunca se deduce del escriba: es un consentimiento aparte. El cambio queda registrado en la auditoría.</div>
+      </section>`;
+    }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer su participación en este momento.</span></div></section>';}
+    return;
+  }
+  if(live.role==='supervisor'){
+    box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo casos de supervisión de la base real…</div></section>';
+    try{
+      const d=await liveGet('supervision');const cs=d.cases||[];
+      const byPro={};cs.forEach(c=>{(byPro[c.professional]=byPro[c.professional]||[]).push(c);});
+      const rows=cs.length?Object.keys(byPro).map(pn=>{const list=byPro[pn];const spec=list[0].specialty||'';
+        return `<div style="padding:10px 14px;border-bottom:1px solid var(--divider)"><div class="overline" style="margin-bottom:8px" translate="no">${esc(pn)}${spec?' · '+esc(spec):''}</div>
+          <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Caso</th><th>Idioma</th><th class="num">Sesiones</th><th class="num">Notas firmadas</th><th>Última actividad</th></tr></thead><tbody>
+          ${list.map(c=>`<tr><td class="main mono" translate="no">${esc(c.pseudonym)}</td><td>${esc(LANG[c.lang]||c.lang)}</td><td class="num" translate="no">${c.sessions}</td><td class="num" translate="no">${c.notes_signed}</td><td>${esc(c.last_activity)}</td></tr>`).join('')}
+          </tbody></table></div></div>`;}).join(''):'<div class="meta" style="padding:12px 14px">No hay casos en supervisión: ningún profesional participa con pacientes que hayan dado el consentimiento de supervisión.</div>';
+      box.innerHTML=`<section class="panel">${head('Supervisión · base real','identidad «'+esc(d.role)+'» · '+cs.length+' caso'+(cs.length===1?'':'s')+' seudonimizado'+(cs.length===1?'':'s'))}
+        ${rows}
+        <div class="meta" style="padding:10px 14px">Doble voluntariedad: solo aparecen profesionales que han optado por participar y pacientes con consentimiento «supervisión» propio activo. Los casos van seudonimizados —sin nombre ni fecha de nacimiento y sin el contenido de las notas (clase C3)—. Cada acceso a esta vista queda registrado en la auditoría (P6).</div>
+      </section>`;
+    }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudieron leer los casos de supervisión en este momento.</span></div></section>';}
+    return;
+  }
+  box.innerHTML='';
+}
+async function liveSetSupervision(optIn,el){
+  try{
+    await livePost('set_supervision_optin',{opted_in:!!optIn});
+    toast({kind:'success',title:optIn?'Participación activada':'Participación retirada',desc:'Guardado en la base real · queda en auditoría'});
+    liveRenderSupervision();
+  }catch(e){
+    if(el)el.checked=!optIn;
+    toast({kind:'warning',title:'No se pudo guardar',desc:String(e.message||e)});
+  }
+}
 function escribaDraft(raw){
   const txt=(raw||'').replace(/\r/g,'').trim();
   if(!txt)return '';
@@ -1598,7 +1647,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
-  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();}});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();}});
 }
 function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
@@ -2568,8 +2617,9 @@ function supervision(){
   const pid=isSup?(supPro&&pro(supPro).supConsent?supPro:(parts[0]||{}).id):R().proId;if(isSup)supPro=pid;
   const p=pro(pid);
   let head=pageH(isSup?`Supervisión · ${esc(p?p.name:'')}`:'Mi desarrollo profesional',isSup?'Revisión humana de cada observación de la IA':'Perfil privado: solo usted y su supervisor lo ven',
-    isSup&&parts.length?`<label class="sr-only" for="sup-sel">Profesional</label><select class="input" id="sup-sel" style="width:240px" onchange="supPro=this.value;supervision()">${parts.map(x=>`<option value="${x.id}" ${x.id===pid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'')+supBanner();
+    isSup&&parts.length?`<label class="sr-only" for="sup-sel">Profesional</label><select class="input" id="sup-sel" style="width:240px" onchange="supPro=this.value;supervision()">${parts.map(x=>`<option value="${x.id}" ${x.id===pid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'')+supBanner()+'<div id="live-sup" style="margin-bottom:18px"></div>';
   if(!isSup)head+=`<section class="panel" style="margin-bottom:24px"><div class="row" style="min-height:56px;padding:0 16px"><label class="switch"><input type="checkbox" ${p.supConsent?'checked':''} onchange="toggleSup('${p.id}',this)"><span style="font-size:13px;color:var(--text)">Participación en supervisión asistida por IA</span></label><span class="badge ${p.supConsent?'success':''}">${p.supConsent?'Activa':'No participa'}</span><span class="meta">Puede retirarse en cualquier momento, sin consecuencias laborales.</span></div></section>`;
+  if(live.on)setTimeout(function(){try{liveRenderSupervision();}catch(e){}},0);
   if(!p||!p.supConsent){$('#main').innerHTML=head+`<section class="panel">${emptyState('cap','No hay análisis','No participa en la supervisión asistida. Si decide participar, solo se analizarán sesiones con consentimiento separado del paciente.')}</section>`;return;}
   audit('Acceso a perfil de supervisión',p.name,{kind:'lectura'});
   const an=S.analyses.filter(a=>a.proId===pid).sort((a,b)=>a.date-b.date),last=an.slice(-4);
