@@ -1224,6 +1224,61 @@ async function liveSetSupervision(optIn,el){
     toast({kind:'warning',title:'No se pudo guardar',desc:String(e.message||e)});
   }
 }
+async function liveRenderCom(){
+  const box=document.getElementById('live-com');if(!box)return;
+  if(!live.on){box.innerHTML='';return;}
+  if(!(live.role==='reception'||live.role==='professional'||live.role==='dpo')){box.innerHTML='';return;}
+  const head=(t,extra)=>`<div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap"><span class="badge success">${ICO('check',12)}BD real</span><b style="font-weight:600">${t}</b><span class="meta">${extra}</span></div>`;
+  const CH={email:'Correo',sms:'SMS'};
+  const fmtDT=iso=>{try{return new Date(iso).toLocaleString(LOC(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});}catch(e){return esc(iso||'');}};
+  box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo la bandeja de salida de la base real…</div></section>';
+  try{
+    const reqs=[liveGet('communications')];
+    const canSend=live.role==='reception'||live.role==='professional';
+    if(canSend){reqs.push(liveGet('appointments').catch(()=>({appointments:[]})));reqs.push(liveGet('consents').catch(()=>({consents:[]})));}
+    const res=await Promise.all(reqs);
+    const coms=res[0].communications||[];
+    let form='';
+    if(canSend){
+      const appts=(res[1].appointments||[]);const cons=(res[2].consents||[]);
+      const okNames=new Set(cons.filter(c=>c.purpose==='reminders'&&!c.revoked_at).map(c=>c.patient));
+      const now=Date.now();
+      const elig=appts.filter(a=>a.status!=='cancelled'&&new Date(a.start).getTime()>now&&okNames.has(a.patient)).sort((a,b)=>new Date(a.start)-new Date(b.start)).slice(0,40);
+      form=`<div style="padding:12px 14px;border-bottom:1px solid var(--divider)">
+        <div class="overline" style="margin-bottom:8px">Enviar recordatorio de cita</div>
+        ${elig.length?`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+          <label class="sr-only" for="com-appt">Cita</label>
+          <select class="input" id="com-appt" style="min-width:240px" translate="no">${elig.map(a=>`<option value="${esc(a.id)}">${esc(a.patient)} · ${esc(fmtDT(a.start))}</option>`).join('')}</select>
+          <label class="sr-only" for="com-ch">Canal</label>
+          <select class="input" id="com-ch" style="width:120px"><option value="email">Correo</option><option value="sms">SMS</option></select>
+          <button class="btn sm primary" onclick="liveEnqueueReminder()">${ICO('send',12)}Enviar recordatorio</button>
+        </div>
+        <div class="meta" style="margin-top:6px">Solo aparecen citas próximas de pacientes con consentimiento de recordatorios activo. El servidor arma el mensaje sin datos clínicos.</div>`
+        :`<div class="meta">No hay citas próximas con consentimiento de recordatorios activo.</div>`}
+      </div>`;
+    }
+    const rows=coms.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Creado</th><th>Destinatario</th><th>Canal</th><th>Paciente</th><th>Cita</th><th>Estado</th></tr></thead><tbody>
+      ${coms.map(c=>`<tr><td>${esc(fmtDT(c.created_at))}</td><td class="mono" style="font-size:12px" translate="no">${esc(c.to)}</td><td>${esc(CH[c.channel]||c.channel)}</td><td translate="no">${esc(c.patient_name||'')}</td><td>${esc(fmtDT(c.starts_at))}</td><td>${c.published_at?'<span class="badge success">Enviado</span>':'<span class="badge">En cola</span>'}</td></tr>`).join('')}
+      </tbody></table></div>`:'<div class="meta" style="padding:12px 14px">La bandeja de salida está vacía.</div>';
+    box.innerHTML=`<section class="panel">${head('Comunicaciones · base real','identidad «'+esc(live.role)+'» · '+coms.length+' en la bandeja')}
+      ${form}${rows}
+      <div class="meta" style="padding:10px 14px">${ICO('lock',12)} Sin contenido clínico (POL-COM-01): el servidor arma cada mensaje con plantilla, fecha/hora y destino; nunca profesional, especialidad, motivo ni diagnóstico. Requiere consentimiento de recordatorios del paciente y cada envío queda en auditoría (P6).</div>
+    </section>`;
+  }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer la bandeja de salida en este momento.</span></div></section>';}
+}
+async function liveEnqueueReminder(){
+  const sa=document.getElementById('com-appt'),sc=document.getElementById('com-ch');
+  if(!sa||!sa.value){toast({kind:'warning',title:'Elija una cita'});return;}
+  const appointment_id=sa.value,channel=sc?sc.value:'email';
+  try{
+    const r=await livePost('enqueue_reminder',{appointment_id,channel});
+    const info=r&&r.reminder?r.reminder:{};
+    toast({kind:'success',title:'Recordatorio en cola',desc:(channel==='sms'?'SMS':'Correo')+' a '+(info.to||'')+' · sin contenido clínico · auditado'});
+    liveRenderCom();
+  }catch(e){
+    toast({kind:'warning',title:'No se pudo encolar',desc:String(e.message||e)});
+  }
+}
 function escribaDraft(raw){
   const txt=(raw||'').replace(/\r/g,'').trim();
   if(!txt)return '';
@@ -1647,7 +1702,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
-  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();}});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();}});
 }
 function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
@@ -2708,6 +2763,7 @@ function recordatorios(){const st=S.settings;rsLang=rsLang||'ES';
   const ej=prox.find(a=>cons(pat(a.patientId),'recordatorios'));const ejp=ej&&pat(ej.patientId);
   const LL={ES:'es',DE:'de',FR:'fr',IT:'it',EN:'en'};const pvLang=ejp&&st.templates[ejp.lang]?ejp.lang:'ES';
   $('#main').innerHTML=pageH('Recordatorios',`Correo ${st.email?'activo':'inactivo'} · SMS ${st.sms?'activo':'inactivo'} · ${st.offsets.length} envíos por cita · Agente de Comunicación (L2, solo plantillas aprobadas)`,`<button class="btn" onclick="simularEnvio()">${ICO('send')}Simular envío ahora</button>`)+
+  '<div id="live-com" style="margin-bottom:20px"></div>'+
   `<div class="g g-5-7"><section class="panel"><div class="panel-h"><h2>Configuración</h2></div><div class="panel-b stack" id="rs-form">
     <div><span class="lbl-t">Canales</span><div class="row" style="margin-top:6px"><label class="switch"><input type="checkbox" id="rs_e" ${st.email?'checked':''}>Correo</label><label class="switch"><input type="checkbox" id="rs_s" ${st.sms?'checked':''}>SMS <span class="meta">(solo con consentimiento de canal SMS)</span></label></div></div>
     <div><span class="lbl-t">Momentos de envío</span><div class="row" style="margin-top:6px" id="rs-chips">${st.offsets.map((o,i)=>`<span class="chip">${o} h antes<button type="button" aria-label="Quitar ${o} h" onclick="S.settings.offsets.splice(${i},1);save();recordatorios()">${ICO('x',12)}</button></span>`).join('')}<label class="sr-only" for="rs-add">Añadir horas</label><input class="input" id="rs-add" type="number" min="1" max="168" placeholder="h" style="width:64px;height:24px"><button class="btn sm ghost" onclick="addOffset()">${ICO('plus',14)}Añadir</button></div><span id="rs-add-e"></span></div>
@@ -2719,7 +2775,9 @@ function recordatorios(){const st=S.settings;rsLang=rsLang||'ES';
     <div><button class="btn primary" onclick="guardarRS()">Guardar</button></div></div></section>
    <div class="stack" style="gap:24px"><section class="panel"><div class="panel-h"><h2>Vista previa</h2>${ejp?`<span class="meta">${esc(ejp.name)} · ${ejp.lang}</span>`:''}</div>${ej?`<div class="panel-b"><div class="meta" style="display:grid;grid-template-columns:60px 1fr;gap:2px 8px"><span>De</span><span style="color:var(--text)">${esc(st.sender)} &lt;citas@centro-ejemplo.ch&gt;</span><span>Para</span><span style="color:var(--text)">${esc(ejp.email)}</span><span>Asunto</span><span style="color:var(--text)">${esc(st.subject)}</span></div><hr class="divider"><div lang="${LL[pvLang]}" style="font-size:14px;line-height:22px;white-space:pre-wrap">${esc(plantilla(ej,pvLang))}</div><p class="meta" style="margin-top:8px">${ICO('lock',12)} Enlace con token de un solo uso, caduca en 72 h; no muestra datos sin autenticación.</p></div>`:emptyState('mail','Sin citas en las próximas 72 h','La vista previa aparece cuando hay una cita con recordatorios activos.')}</section>
    <section class="panel"><div class="panel-h"><h2>Próximas 72 h</h2></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">Cita</th><th>Paciente</th><th>Envío</th></tr></thead><tbody>${prox.map(a=>{const p=pat(a.patientId);return `<tr><td class="num">${fDT(a.start)}</td><td class="main">${esc(p.name)}</td><td>${cons(p,'recordatorios')?`<span class="badge success"><i class="d"></i>Programado</span>${S.settings.sms&&!cons(p,'canal_sms')?' <span class="badge">Solo correo</span>':''}`:'<span class="badge danger"><i class="d"></i>Sin consentimiento</span>'}</td></tr>`;}).join('')||'<tr><td colspan="3" class="t3">Sin citas.</td></tr>'}</tbody></table></div></section>
-   <section class="panel"><div class="panel-h"><h2>Enviados</h2><span class="meta">bandeja de salida simulada</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">Hora</th><th>Destinatario</th><th>Canal</th><th>Plantilla</th></tr></thead><tbody>${S.outbox.slice(0,10).map(o=>`<tr><td class="num">${fDT(o.ts)}</td><td>${esc(o.to)}</td><td>${esc(o.canal)}</td><td class="mono" style="font-size:12px">${esc(o.tpl||'REC-48')}</td></tr>`).join('')||'<tr><td colspan="4" class="t3">Vacía.</td></tr>'}</tbody></table></div></section></div></div>`;}
+   <section class="panel"><div class="panel-h"><h2>Enviados</h2><span class="meta">bandeja de salida simulada</span></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th class="num">Hora</th><th>Destinatario</th><th>Canal</th><th>Plantilla</th></tr></thead><tbody>${S.outbox.slice(0,10).map(o=>`<tr><td class="num">${fDT(o.ts)}</td><td>${esc(o.to)}</td><td>${esc(o.canal)}</td><td class="mono" style="font-size:12px">${esc(o.tpl||'REC-48')}</td></tr>`).join('')||'<tr><td colspan="4" class="t3">Vacía.</td></tr>'}</tbody></table></div></section></div></div>`;
+  if(live.on)setTimeout(function(){try{liveRenderCom();}catch(e){}},0);
+}
 function insVar(v){const t=$('#rs_t');const s=t.selectionStart,e=t.selectionEnd;t.value=t.value.slice(0,s)+v+t.value.slice(e);t.focus();t.selectionStart=t.selectionEnd=s+v.length;}
 function addOffset(){const v=+$('#rs-add').value;if(!v||v<1||v>168){$('#rs-add').setAttribute('aria-invalid','true');$('#rs-add-e').innerHTML=`<span class="err">${ICO('warn',14)}Entre 1 y 168 horas.</span>`;return;}if(!S.settings.offsets.includes(v))S.settings.offsets.push(v);S.settings.offsets.sort((a,b)=>b-a);save();recordatorios();}
 function plantilla(a,lang){const p=pat(a.patientId);const t=S.settings.templates[lang||p.lang]||S.settings.templates.ES;const loc={ES:'es-CH',DE:'de-CH',FR:'fr-CH',IT:'it-CH',EN:'en-GB'}[lang||p.lang]||'es-CH';
