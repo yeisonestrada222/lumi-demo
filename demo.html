@@ -1279,6 +1279,82 @@ async function liveEnqueueReminder(){
     toast({kind:'warning',title:'No se pudo encolar',desc:String(e.message||e)});
   }
 }
+let privSel='';
+async function livePrivacyReport(pid){
+  const r=await fetch(LUMI_API+'?resource=privacy&patient_id='+encodeURIComponent(pid),{headers:{'apikey':LUMI_ANON,'Authorization':'Bearer '+live.token}});
+  if(r.status===401){liveDisconnect();throw new Error('HTTP 401');}
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  return d;
+}
+async function liveRenderPrivacy(){
+  const box=document.getElementById('live-priv');if(!box)return;
+  if(!live.on||live.role!=='dpo'){box.innerHTML='';return;}
+  const head=(t,extra)=>`<div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap"><span class="badge success">${ICO('check',12)}BD real</span><b style="font-weight:600">${t}</b><span class="meta">${extra}</span></div>`;
+  box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo pacientes de la base real…</div></section>';
+  try{
+    const d=await liveGet('patients');const pts=(d.patients||[]).slice().sort((a,b)=>(a.family_name+a.given_name).localeCompare(b.family_name+b.given_name));
+    if(privSel&&!pts.some(p=>p.id===privSel))privSel='';
+    box.innerHTML=`<section class="panel">${head('Privacidad y derechos · base real','identidad «'+esc(live.role)+'» · derecho de acceso (nLPD art. 25 / RGPD art. 15)')}
+      <div style="padding:12px 14px;border-bottom:1px solid var(--divider)">
+        <div class="overline" style="margin-bottom:8px">Informe por paciente</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+          <label class="sr-only" for="priv-sel">Paciente</label>
+          <select class="input" id="priv-sel" style="min-width:240px" translate="no" onchange="privSel=this.value;liveRenderPrivReport(this.value)">
+            <option value="">— Elegir paciente —</option>
+            ${pts.map(p=>`<option value="${esc(p.id)}" ${p.id===privSel?'selected':''}>${esc(p.family_name)}, ${esc(p.given_name)}</option>`).join('')}
+          </select>
+          <span class="meta">${pts.length} paciente${pts.length===1?'':'s'} en la base</span>
+        </div>
+        <div class="meta" style="margin-top:6px">${ICO('lock',12)} El informe muestra categorías y volúmenes de datos y quién ha accedido a la ficha, nunca el contenido de las notas clínicas (clase C3). Cada consulta queda en auditoría (P6).</div>
+      </div>
+      <div id="priv-report"></div>
+    </section>`;
+    if(privSel)liveRenderPrivReport(privSel);
+  }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer la base en este momento.</span></div></section>';}
+}
+async function liveRenderPrivReport(pid){
+  const box=document.getElementById('priv-report');if(!box)return;
+  if(!pid){box.innerHTML='';return;}
+  box.innerHTML='<div class="meta" style="padding:12px 14px">Generando informe desde la base real…</div>';
+  const LANG={de:'Alemán',fr:'Francés',it:'Italiano',en:'Inglés',es:'Español'};
+  const STP={active:'Activo',waiting:'En espera',discharged:'Alta'};
+  const APS={confirmed:'Confirmadas',tentative:'Tentativas',cancelled:'Canceladas'};
+  const PURP={health_data:'Datos de salud',reminders:'Recordatorios',ai_scribe:'Escriba con IA',audio_retention:'Retención de audio',supervision:'Supervisión'};
+  const GB={patient:'Paciente',legal_representative:'Representante legal'};
+  const ROL={arve_reception:'Recepción',arve_professional:'Profesional',arve_supervisor:'Supervisión',arve_direction:'Dirección',arve_dpo:'DPO',postgres:'Sistema (semilla)'};
+  const ACC={insert:'Creación',create:'Creación',update:'Modificación',delete:'Eliminación',read:'Lectura'};
+  const ENT={patients:'Paciente',patient:'Ficha',consents:'Consentimiento',appointments:'Cita',clinical_notes:'Nota clínica',outbox:'Comunicación',privacy:'Consulta de privacidad'};
+  const fmtD=iso=>{try{return new Date(iso).toLocaleDateString(LOC(),{day:'numeric',month:'short',year:'numeric'});}catch(e){return esc(iso||'');}};
+  const fmtDT=iso=>{try{return new Date(iso).toLocaleString(LOC(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});}catch(e){return esc(iso||'');}};
+  try{
+    const d=await livePrivacyReport(pid);const r=d.report||{};const p=r.patient||{},ds=r.data_summary||{},cs=r.consents||[],al=r.access_log||[];
+    const kv=(k,v)=>`<div style="display:flex;gap:10px;padding:3px 0"><span class="meta" style="min-width:150px">${k}</span><span translate="no">${v}</span></div>`;
+    const abs=(ds.appointments_by_status)||{};
+    const absTxt=Object.keys(abs).length?Object.entries(abs).map(([k,n])=>`${esc(APS[k]||k)}: ${n}`).join(' · '):'—';
+    const personal=`<div style="padding:12px 14px;border-bottom:1px solid var(--divider)"><div class="overline" style="margin-bottom:8px">Datos personales (C2)</div>
+      ${kv('Nombre',esc(p.given_name||'')+' '+esc(p.family_name||''))}
+      ${kv('Nacimiento',esc(fmtD(p.birth_date)))}
+      ${kv('Idioma',esc(LANG[p.lang]||p.lang||''))}
+      ${kv('Estado',esc(STP[p.status]||p.status||''))}
+      ${kv('Correo de contacto',p.has_email?'Sí':'No')}
+      ${kv('Teléfono de contacto',p.has_phone?'Sí':'No')}</div>`;
+    const resumen=`<div style="padding:12px 14px;border-bottom:1px solid var(--divider)"><div class="overline" style="margin-bottom:8px">Categorías y volúmenes (sin contenido clínico)</div>
+      ${kv('Citas',String(ds.appointments_total??0)+' ('+absTxt+')')}
+      ${kv('Notas clínicas',String(ds.notes_signed??0)+' firmadas / '+String(ds.notes_total??0)+' en total')}
+      ${kv('Comunicaciones',String(ds.communications??0))}
+      <div class="meta" style="margin-top:6px">${ICO('lock',12)} Solo recuentos: el cuerpo de las notas (C3) nunca sale de la base.</div></div>`;
+    const consent=`<div style="padding:12px 14px;border-bottom:1px solid var(--divider)"><div class="overline" style="margin-bottom:8px">Consentimientos</div>
+      ${cs.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Finalidad</th><th>Estado</th><th>Otorgante</th><th>Fecha</th></tr></thead><tbody>
+        ${cs.map(c=>`<tr><td>${esc(PURP[c.purpose]||c.purpose)}</td><td>${c.active?'<span class="badge success">Activo</span>':'<span class="badge">Revocado</span>'}</td><td>${esc(GB[c.granted_by]||c.granted_by)}</td><td translate="no">${esc(fmtD(c.granted_at))}${c.revoked_at?' → '+esc(fmtD(c.revoked_at)):''}</td></tr>`).join('')}
+      </tbody></table></div>`:'<span class="meta">Sin consentimientos registrados.</span>'}</div>`;
+    const accesos=`<div style="padding:12px 14px"><div class="overline" style="margin-bottom:8px">Registro de accesos a la ficha · ${al.length}</div>
+      ${al.length?`<div class="tbl-wrap"><table class="tbl" translate="no"><thead><tr><th>Cuándo</th><th>Quién (rol)</th><th>Acción</th><th>Sobre</th></tr></thead><tbody>
+        ${al.map(e=>`<tr><td>${esc(fmtDT(e.occurred_at))}</td><td>${esc(ROL[e.actor_role]||e.actor_role)}</td><td>${esc(ACC[e.action]||e.action)}</td><td>${esc(ENT[e.entity]||e.entity)}</td></tr>`).join('')}
+      </tbody></table></div><div class="meta" style="margin-top:6px">Reconstruido de la auditoría encadenada por hash; no se puede alterar sin romper la cadena.</div>`:'<span class="meta">Sin accesos registrados.</span>'}</div>`;
+    box.innerHTML=personal+resumen+consent+accesos;
+  }catch(e){box.innerHTML='<div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo generar el informe: '+esc(String(e.message||e))+'</span></div>';}
+}
 function escribaDraft(raw){
   const txt=(raw||'').replace(/\r/g,'').trim();
   if(!txt)return '';
@@ -1702,7 +1778,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
-  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();}});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();else if(view==='privacidad')liveRenderPrivacy();}});
 }
 function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
@@ -3456,8 +3532,9 @@ function privacidad(arg){
   if(!['dpo','direccion','admin'].includes(role)){$('#main').innerHTML=pageH('Privacidad y cumplimiento','')+lockedState('Reservado a la DPO y a dirección (solo lectura)','El centro de privacidad contiene el registro de tratamientos, solicitudes de derechos y brechas. Acceso por mínimo privilegio.',switchRoleBtn('dpo','DPO'));return;}
   if(arg&&PTABS.some(t=>t[0]===arg))privTab=arg;const ro=role!=='dpo';
   $('#main').innerHTML=pageH('Privacidad y cumplimiento',`nLPD · OPDo · leyes cantonales de salud · ${ro?'<span class="badge">Solo lectura (dirección)</span>':esc(R().name)}`,`<button class="btn" onclick="aiNotice()">${AIG(14)}Aviso de transparencia IA</button>`)+
-  `<div class="tabs" role="tablist" aria-label="Secciones de privacidad" style="margin-bottom:24px">${PTABS.map(([k,l])=>`<button class="tab" role="tab" id="pt-${k}" aria-selected="${privTab===k}" tabindex="${privTab===k?0:-1}" aria-controls="ptp" onclick="go('privacidad','${k}')" onkeydown="tabKeys(event,PTABS,'pt-',k=>{privTab=k;privacidad();$('#pt-'+k).focus();})">${l}${k==='dsar'&&openDsar().length?` <span class="count">${openDsar().length}</span>`:''}</button>`).join('')}</div><div id="ptp" role="tabpanel" aria-labelledby="pt-${privTab}"></div>`;
-  $('#ptp').innerHTML=PRIV[privTab](ro);audit('Acceso al centro de privacidad',PTABS.find(t=>t[0]===privTab)[1],{kind:'lectura'});}
+  `<div class="tabs" role="tablist" aria-label="Secciones de privacidad" style="margin-bottom:24px">${PTABS.map(([k,l])=>`<button class="tab" role="tab" id="pt-${k}" aria-selected="${privTab===k}" tabindex="${privTab===k?0:-1}" aria-controls="ptp" onclick="go('privacidad','${k}')" onkeydown="tabKeys(event,PTABS,'pt-',k=>{privTab=k;privacidad();$('#pt-'+k).focus();})">${l}${k==='dsar'&&openDsar().length?` <span class="count">${openDsar().length}</span>`:''}</button>`).join('')}</div><div id="ptp" role="tabpanel" aria-labelledby="pt-${privTab}"></div><div id="live-priv" style="margin-top:20px"></div>`;
+  $('#ptp').innerHTML=PRIV[privTab](ro);audit('Acceso al centro de privacidad',PTABS.find(t=>t[0]===privTab)[1],{kind:'lectura'});
+  if(live.on)setTimeout(function(){try{liveRenderPrivacy();}catch(e){}},0);}
 const TREG=[
   ['Gestión de pacientes (CRM)','Identificación, contacto, administración del tratamiento','Contrato de tratamiento; ley cantonal de salud','Identidad, contacto, seguro (C2)','Profesionales asignados, recepción','10 años tras el último contacto (cantonal; 20 en algunos cantones)','Suiza (Zúrich)'],
   ['Agenda y recordatorios','Planificar citas y reducir ausencias','Contrato; recordatorios con consentimiento','Citas, contacto (C2)','Recepción, agente COM, proveedor de correo/SMS en CH','Citas: como la historia; envíos: 12 meses','Suiza'],
