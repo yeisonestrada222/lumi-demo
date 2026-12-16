@@ -1355,6 +1355,89 @@ async function liveRenderPrivReport(pid){
     box.innerHTML=personal+resumen+consent+accesos;
   }catch(e){box.innerHTML='<div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo generar el informe: '+esc(String(e.message||e))+'</span></div>';}
 }
+let livePros=[];
+const WD_LBL={1:'Lunes',2:'Martes',3:'Miércoles',4:'Jueves',5:'Viernes',6:'Sábado',7:'Domingo'};
+const WD_SHORT={1:'Lu',2:'Ma',3:'Mi',4:'Ju',5:'Vi',6:'Sá',7:'Do'};
+const fmtMin=m=>{const h=Math.floor(m/60),mm=m%60;return String(h).padStart(2,'0')+':'+String(mm).padStart(2,'0');};
+function availSummary(av){
+  if(!av||!av.length)return '<span class="meta">Sin disponibilidad</span>';
+  return av.map(s=>`${WD_SHORT[s.weekday]||s.weekday} ${fmtMin(s.start_min)}–${fmtMin(s.end_min)}`).join(' · ');
+}
+async function liveRenderPros(){
+  const box=document.getElementById('live-pro');if(!box)return;
+  if(!live.on||live.role!=='reception'){box.innerHTML='';return;}
+  box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo profesionales de la base real…</div></section>';
+  try{
+    const d=await liveGet('professionals');livePros=d.professionals||[];
+    const rows=livePros.map(p=>`<tr><td class="main" translate="no">${esc(p.display_name)}</td><td translate="no">${esc(p.specialty||'—')}</td>
+      <td>${(p.languages||[]).length?(p.languages||[]).map(l=>`<span class="badge" translate="no">${esc(String(l).toUpperCase())}</span>`).join(' '):'<span class="meta">—</span>'}</td>
+      <td translate="no">${esc(p.room||'—')}</td><td style="font-size:12px" translate="no">${availSummary(p.availability)}</td>
+      <td>${p.supervision_opt_in?'<span class="badge success">Sí</span>':'<span class="meta">No</span>'}</td>
+      <td><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:wrap"><button class="btn sm ghost" onclick="liveProForm('${esc(p.id)}')">${ICO('edit',13)}Editar</button><button class="btn sm ghost" onclick="liveAvailForm('${esc(p.id)}')">${ICO('calendar',13)}Disponibilidad</button></div></td></tr>`).join('');
+    box.innerHTML=`<section class="panel">
+      <div class="row" style="padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--divider);flex-wrap:wrap">
+        <span class="badge success">${ICO('check',12)}BD real</span><b style="font-weight:600">Profesionales · base real</b>
+        <span class="meta">identidad «${esc(live.role)}» · alta, edición y disponibilidad; cada cambio queda en auditoría (P6)</span>
+        <span class="sp"></span><span class="meta">${livePros.length}</span>
+        <button class="btn sm primary" onclick="liveProForm()">${ICO('plus',12)}Nuevo (BD real)</button></div>
+      <div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Especialidad</th><th>Idiomas</th><th>Sala</th><th>Disponibilidad</th><th>Supervisión</th><th></th></tr></thead>
+        <tbody>${rows||'<tr><td colspan="7" class="meta" style="padding:14px">Sin profesionales en la base.</td></tr>'}</tbody></table></div>
+      <div class="meta" style="padding:10px 14px">${ICO('shield',12)} Solo recepción gestiona profesionales; la base lo exige (función segura con EXECUTE restringido). No hay borrado: el acceso se suspende, no se elimina (conserva citas y notas).</div>
+    </section>`;
+  }catch(e){if(!live.on){box.innerHTML='';return;}box.innerHTML='<section class="panel"><div class="banner warning" style="margin:12px 14px">'+ICO('warn')+'<span>No se pudo leer la base: '+esc(String(e.message||e))+'</span></div></section>';}
+}
+function liveProForm(id){
+  const p=id?livePros.find(x=>x.id===id):null,edit=!!p;
+  const L=['de','fr','it','en','es'],LN={de:'Alemán',fr:'Francés',it:'Italiano',en:'Inglés',es:'Español'};
+  const has=l=>p&&(p.languages||[]).includes(l);
+  openModal({title:(edit?'Editar profesional':'Nuevo profesional')+' · base real',size:'md',
+    body:`<div id="pr-ban"></div><div class="form-grid">
+      <div class="field full"><label for="pr_n">Nombre completo</label><input class="input" id="pr_n" autocomplete="off" value="${p?esc(p.display_name):''}" placeholder="Dra. Nombre Apellido"></div>
+      <div class="field full"><label for="pr_s">Especialidad</label><input class="input" id="pr_s" value="${p?esc(p.specialty||''):''}" placeholder="Psicoterapeuta"></div>
+      <div class="field full"><span class="lbl-t">Idiomas de atención</span><div class="row" style="gap:14px;flex-wrap:wrap;margin-top:6px">${L.map(l=>`<label class="check" style="margin:0"><input type="checkbox" class="pr-lang" value="${l}" ${has(l)?'checked':''}> ${LN[l]}</label>`).join('')}</div></div>
+      <div class="field full"><label for="pr_room">Sala / consulta</label><input class="input" id="pr_room" value="${p?esc(p.room||''):''}" placeholder="Sala 1"></div>
+      </div><p class="meta">Se guarda en la base real; la operación la autoriza y la audita el servidor (solo recepción).</p>`,
+    footer:`<button class="btn" type="button" data-close>Cancelar</button><button class="btn primary" type="button" data-ok>${edit?'Guardar cambios':'Crear en la base'}</button>`,
+    onOpen:(d,close)=>{d.querySelector('[data-ok]').onclick=async()=>{
+      const name=d.querySelector('#pr_n').value.trim(),specialty=d.querySelector('#pr_s').value.trim(),room=d.querySelector('#pr_room').value.trim();
+      const languages=Array.from(d.querySelectorAll('.pr-lang')).filter(c=>c.checked).map(c=>c.value);
+      const ban=d.querySelector('#pr-ban'),ok=d.querySelector('[data-ok]');
+      if(!name||!specialty){ban.innerHTML=_lban('warning','Nombre y especialidad son obligatorios.');return;}
+      ok.disabled=true;
+      try{
+        const body={name,specialty,languages,room};
+        if(edit){body.staff_id=p.id;await livePost('update_professional',body);}else{await livePost('create_professional',body);}
+        close();toast({kind:'success',title:edit?'Profesional actualizado':'Profesional creado en la base real',desc:name});liveRenderPros();
+      }catch(e){ok.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
+    };}});
+}
+function liveAvailForm(id){
+  const p=livePros.find(x=>x.id===id);if(!p)return;
+  // Agrupa las franjas de la base (minutos) por día en hasta dos tramos (mañana/tarde), en horas.
+  const byDay={};(p.availability||[]).forEach(s=>{(byDay[s.weekday]=byDay[s.weekday]||[]).push([s.start_min/60,s.end_min/60]);});
+  Object.keys(byDay).forEach(k=>byDay[k].sort((a,b)=>a[0]-b[0]));
+  const dayRow=d=>{const rs=byDay[d]||[],m=rs[0]||[],a=rs[1]||[],on=rs.length>0;
+    return `<div class="pr-day" data-d="${d}" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><label class="check" style="min-width:108px;margin:0"><input type="checkbox" class="pr-on" ${on?'checked':''}> ${WD_LBL[d]}</label><span class="meta">Mañana</span><input class="input pr-m0" type="number" min="0" max="24" value="${m[0]??''}" style="width:56px"><span aria-hidden="true">–</span><input class="input pr-m1" type="number" min="0" max="24" value="${m[1]??''}" style="width:56px"><span class="meta">Tarde</span><input class="input pr-a0" type="number" min="0" max="24" value="${a[0]??''}" style="width:56px"><span aria-hidden="true">–</span><input class="input pr-a1" type="number" min="0" max="24" value="${a[1]??''}" style="width:56px"></div>`;};
+  openModal({title:'Disponibilidad semanal · '+esc(p.display_name),size:'lg',
+    body:`<div id="pa-ban"></div><p class="meta" style="margin:0 0 8px">Horas (0–24). El agente de agenda solo propondrá huecos dentro de este horario. La base impide solapes el mismo día.</p>
+      <div class="stack" style="gap:6px">${[1,2,3,4,5,6,7].map(dayRow).join('')}</div>`,
+    footer:`<button class="btn" type="button" data-close>Cancelar</button><button class="btn primary" type="button" data-ok>Guardar disponibilidad</button>`,
+    onOpen:(d,close)=>{d.querySelector('[data-ok]').onclick=async()=>{
+      const ban=d.querySelector('#pa-ban'),ok=d.querySelector('[data-ok]'),slots=[],bad=[];
+      Array.from(d.querySelectorAll('.pr-day')).forEach(row=>{
+        if(!row.querySelector('.pr-on').checked)return;const wd=+row.dataset.d;
+        const g=c=>{const v=row.querySelector('.'+c).value;return v===''?null:Math.max(0,Math.min(24,parseInt(v,10)||0));};
+        const m0=g('pr-m0'),m1=g('pr-m1'),a0=g('pr-a0'),a1=g('pr-a1');let any=false;
+        if(m0!=null&&m1!=null){if(m0<m1){slots.push({weekday:wd,start_min:m0*60,end_min:m1*60});any=true;}else bad.push(WD_LBL[wd]+' (mañana)');}
+        if(a0!=null&&a1!=null){if(a0<a1){slots.push({weekday:wd,start_min:a0*60,end_min:a1*60});any=true;}else bad.push(WD_LBL[wd]+' (tarde)');}
+        if(!any&&!(m0!=null||a0!=null))bad.push(WD_LBL[wd]+' (sin horas)');
+      });
+      if(bad.length){ban.innerHTML=_lban('warning','Revise el horario de: '+bad.join(', ')+' · la hora de inicio debe ser menor que la de fin.');return;}
+      ok.disabled=true;
+      try{const r=await livePost('set_availability',{staff_id:p.id,slots});close();toast({kind:'success',title:'Disponibilidad guardada',desc:esc(p.display_name)+' · '+(r.slots||0)+' franja'+((r.slots||0)===1?'':'s')});liveRenderPros();}
+      catch(e){ok.disabled=false;ban.innerHTML=_lban('danger',esc(String(e.message)));}
+    };}});
+}
 function escribaDraft(raw){
   const txt=(raw||'').replace(/\r/g,'').trim();
   if(!txt)return '';
@@ -1778,7 +1861,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
-  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();else if(view==='privacidad')liveRenderPrivacy();}});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda')liveRenderAgenda();else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();else if(view==='privacidad')liveRenderPrivacy();else if(view==='profesionales')liveRenderPros();}});
 }
 function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
@@ -2149,10 +2232,12 @@ function graphIngest(pid,lines,date,scales,proName){
 function profesionales(){
   const n7=p=>S.appts.filter(a=>a.proId===p.id&&a.status!=='Cancelada'&&a.start>Date.now()&&a.start<Date.now()+7*DAY).length;
   $('#main').innerHTML=pageH('Profesionales',`${S.pros.length} profesionales · disponibilidad semanal y ausencias`,R().staff?`<button class="btn primary" onclick="proForm()">${ICO('plus')}Nuevo profesional</button>`:'')+
+  '<div id="live-pro" style="margin-bottom:20px"></div>'+
   `<section class="panel"><div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Rol</th><th>Idiomas</th><th>Sala</th><th>Disponibilidad</th><th class="num">Pacientes</th><th class="num">Citas 7 días</th></tr></thead><tbody>
   ${S.pros.map(p=>`<tr class="click" onclick="if(!event.target.closest('button'))proDrawer('${p.id}')"><td class="main"><button class="rowlink" onclick="proDrawer('${p.id}')">${avatar(p.name,p.slot,24)}${esc(p.name)}</button>${(p.access&&p.access!=='activo')?' '+accessBadge(p.access):''}${p.absences.length?` <span class="badge warning">Ausencia</span>`:''}</td><td>${esc(p.role)}</td><td>${p.langs.map(l=>`<span class="badge">${l}</span>`).join(' ')}</td><td>${esc(p.room)}</td>
     <td>${miniAvail(p)}</td><td class="num">${S.patients.filter(x=>x.proId===p.id).length}</td><td class="num">${n7(p)}</td></tr>`).join('')}</tbody></table></div></section>
   <p class="meta" style="margin-top:12px">El agente de agenda solo propone huecos dentro de la disponibilidad y fuera de las ausencias (POL-AG-01).</p>`;
+  if(live.on)setTimeout(function(){try{liveRenderPros();}catch(e){}},0);
 }
 function proShort(n){const x=n.trim().split(/\s+/);if(/^(Dra?\.|Lic\.)$/.test(x[0]))return x[0]+' '+(x[x.length-1]||'');return x[0]||n;}
 function proForm(id){const edit=!!id,p=edit?pro(id):null,DEF={1:[[8,12],[13,17]],2:[[8,12],[13,17]],3:[[8,12],[13,17]],4:[[8,12],[13,17]],5:[[8,12]]},av=p?p.avail:DEF,langs=p?p.langs:['DE'];
