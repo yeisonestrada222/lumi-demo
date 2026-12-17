@@ -1372,7 +1372,11 @@ function availSummary(av){
 }
 async function liveRenderPros(){
   const box=document.getElementById('live-pro');if(!box)return;
-  if(!live.on||live.role!=='reception'){box.innerHTML='';return;}
+  // El listado demo local y la tarjeta base real nunca se muestran a la vez para
+  // recepción: evita dos fichas del mismo profesional con horarios distintos.
+  const demoWrap=document.getElementById('pro-demo-wrap');
+  if(!live.on||live.role!=='reception'){box.innerHTML='';if(demoWrap)demoWrap.style.display='';return;}
+  if(demoWrap)demoWrap.style.display='none';
   box.innerHTML='<section class="panel"><div class="meta" style="padding:12px 14px">Leyendo profesionales de la base real…</div></section>';
   try{
     const d=await liveGet('professionals');livePros=d.professionals||[];
@@ -1956,7 +1960,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   try{if(!location.hash||location.hash==='#/')history.replaceState(null,'','#/panel');}catch(x){}
   curHash=null;renderShell();route();try{renderTabbar();}catch(x){}
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
-  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda'){liveRenderAgenda();liveRenderAbs();}else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();else if(view==='privacidad')liveRenderPrivacy();else if(view==='profesionales')liveRenderPros();else if(view==='admin')liveRenderAdmin();}});
+  liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda'){liveRenderAgenda();liveRenderAbs();}else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();else if(view==='privacidad')liveRenderPrivacy();else if(view==='profesionales')profesionales();else if(view==='admin')liveRenderAdmin();}});
 }
 function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
 function userMenu(btn){
@@ -2353,10 +2357,10 @@ function profesionales(){
   const liveReception=live.on&&live.role==='reception';
   $('#main').innerHTML=pageH('Profesionales',liveReception?'Gestión en la base de datos real · disponibilidad y ausencias':`${S.pros.length} profesionales · disponibilidad semanal y ausencias`,(R().staff&&!liveReception)?`<button class="btn primary" onclick="proForm()">${ICO('plus')}Nuevo profesional</button>`:'')+
   '<div id="live-pro" style="margin-bottom:20px"></div>'+
-  (liveReception?'':`<section class="panel"><div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Rol</th><th>Idiomas</th><th>Sala</th><th>Disponibilidad</th><th class="num">Pacientes</th><th class="num">Citas 7 días</th></tr></thead><tbody>
+  `<div id="pro-demo-wrap"${liveReception?' style="display:none"':''}><section class="panel"><div class="tbl-wrap"><table class="tbl comfy"><thead><tr><th>Profesional</th><th>Rol</th><th>Idiomas</th><th>Sala</th><th>Disponibilidad</th><th class="num">Pacientes</th><th class="num">Citas 7 días</th></tr></thead><tbody>
   ${S.pros.map(p=>`<tr class="click" onclick="if(!event.target.closest('button'))proDrawer('${p.id}')"><td class="main"><button class="rowlink" onclick="proDrawer('${p.id}')">${avatar(p.name,p.slot,24)}${esc(p.name)}</button>${(p.access&&p.access!=='activo')?' '+accessBadge(p.access):''}${p.absences.length?` <span class="badge warning">Ausencia</span>`:''}</td><td>${esc(p.role)}</td><td>${p.langs.map(l=>`<span class="badge">${l}</span>`).join(' ')}</td><td>${esc(p.room)}</td>
     <td>${miniAvail(p)}</td><td class="num">${S.patients.filter(x=>x.proId===p.id).length}</td><td class="num">${n7(p)}</td></tr>`).join('')}</tbody></table></div></section>
-  <p class="meta" style="margin-top:12px">El agente de agenda solo propone huecos dentro de la disponibilidad y fuera de las ausencias (POL-AG-01).</p>`);
+  <p class="meta" style="margin-top:12px">El agente de agenda solo propone huecos dentro de la disponibilidad y fuera de las ausencias (POL-AG-01).</p></div>`;
   if(live.on)setTimeout(function(){try{liveRenderPros();}catch(e){}},0);
 }
 function proShort(n){const x=n.trim().split(/\s+/);if(/^(Dra?\.|Lic\.)$/.test(x[0]))return x[0]+' '+(x[x.length-1]||'');return x[0]||n;}
