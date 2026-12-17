@@ -893,7 +893,7 @@ function seed(){
     {id:'we_9',patientId:'a5',prio:'media',since:now-23*DAY,pref:'mañana',langs:['IT','DE'],proPref:'Sofia Rossi'},
     {id:'we_12',patientId:'a11',prio:'baja',since:now-9*DAY,pref:'indiferente',langs:['ES','IT'],proPref:'Indiferente'},
   ];
-  return {v:2,pros,patients,appts,notes,graph,waitlist,
+  return {v:3,pros,patients,appts,notes,graph,waitlist,
     audit:[],outbox:[],tasks:[
       {id:uid('t'),queue:'recepcion',title:'Confirmar por teléfono la cita de Elias Huber (sin consentimiento de recordatorios)',ts:now-2*36e5,done:false,ref:'a7'},
       {id:uid('t'),queue:'supervisor',title:'Revisar análisis de supervisión pendientes',ts:now-5*36e5,done:false},
@@ -947,7 +947,10 @@ function seedAnalyses(){
 
 let S = null;
 try{ S = JSON.parse(store.get(KEY)||'null'); }catch(e){ S=null; }
-if(!S || S.v!==2) S = seed();
+// Versión de la semilla: súbela cada vez que cambien los datos demo (profesionales,
+// pacientes, etc.) para que los usuarios que ya visitaron la demo reciban los datos
+// nuevos en lugar de quedarse con el estado antiguo guardado en localStorage.
+if(!S || S.v!==3) S = seed();
 function save(){ store.set(KEY, JSON.stringify(S)); }
 
 /* ============================ Roles (RBAC) ============================ */
