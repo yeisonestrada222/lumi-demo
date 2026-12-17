@@ -960,13 +960,14 @@ const ROLES = {
   keller:{lang:'DE',label:'Dra. Anna Keller',name:'Dra. Anna Keller',sub:'Psiquiatra',notes:true,scribe:true,proId:'p1',staff:true,clin:true,ini:'AK',slot:1},
   rossi:{lang:'IT',label:'Sofia Rossi',name:'Sofia Rossi',sub:'Psicoterapeuta',notes:true,scribe:true,proId:'p3',staff:true,clin:true,ini:'SR',slot:3},
   dubois:{lang:'FR',label:'Lic. Marc Dubois',name:'Lic. Marc Dubois',sub:'Psicólogo',notes:true,scribe:true,proId:'p2',staff:true,clin:true,ini:'MD',slot:2},
+  julian:{lang:'ES',label:'Lic. Julián Soto',name:'Lic. Julián Soto',sub:'Psicólogo clínico',notes:true,scribe:true,proId:'p7',staff:true,clin:true,ini:'JS',slot:5},
   supervisor:{lang:'DE',label:'Dr. Thomas Frei',name:'Dr. Thomas Frei',sub:'Supervisión clínica',notes:false,scribe:false,proId:null,ini:'TF',slot:5},
   direccion:{lang:'EN',label:'Dirección clínica',name:'Dra. Ruth Sommer',sub:'Dirección clínica',notes:false,scribe:false,proId:null,ini:'RS',slot:6,privacyRead:true},
   dpo:{lang:'FR',label:'DPO',name:'Martina Loretan',sub:'Protección de datos (DPO)',notes:false,scribe:false,proId:null,ini:'ML',slot:3,privacy:true},
 };
 let role = store.get('lumi_role'); if(!ROLES[role]) role='keller';
 const DEMO_PW='lumi2026';
-const ACCOUNTS=[{u:'admin',role:'admin'},{u:'recepcion',role:'recepcion'},{u:'keller',role:'keller'},{u:'rossi',role:'rossi'},{u:'dubois',role:'dubois'},{u:'supervisor',role:'supervisor'},{u:'direccion',role:'direccion'},{u:'dpo',role:'dpo'}].map(a=>({...a,p:DEMO_PW}));
+const ACCOUNTS=[{u:'admin',role:'admin'},{u:'recepcion',role:'recepcion'},{u:'keller',role:'keller'},{u:'rossi',role:'rossi'},{u:'dubois',role:'dubois'},{u:'julian',role:'julian'},{u:'supervisor',role:'supervisor'},{u:'direccion',role:'direccion'},{u:'dpo',role:'dpo'}].map(a=>({...a,p:DEMO_PW}));
 /* ---------- Backend del piloto (base de datos real) ----------
    La app sigue funcionando en local (datos ficticios en el navegador). Además, al
    iniciar sesión intenta conectarse a la BD real vía una Edge Function que verifica
