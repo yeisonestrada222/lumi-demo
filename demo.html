@@ -473,7 +473,7 @@ dialog.cmdk{margin-top:12vh;width:640px}
 .cmdk-o .m{margin-left:auto;font-size:12px;color:var(--text-3)}
 .cmdk-o[aria-selected="true"]{background:var(--surface-hover);border-left-color:var(--primary)}
 .cmdk-f{height:32px;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--surface-sunken);border-top:1px solid var(--divider);font-size:12px;color:var(--text-3)}
-.popover{position:fixed;z-index:var(--z-modal);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:var(--shadow-md);padding:12px;width:320px;animation:pop-in var(--dur-fast) var(--ease-enter)}
+.popover{position:fixed;z-index:var(--z-modal);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:var(--shadow-md);padding:12px;width:320px;animation:pop-in var(--dur-fast) var(--ease-enter);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @keyframes pop-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .menu-i{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;background:none;border-radius:var(--radius-sm);font-size:13px;cursor:pointer;text-align:left}
 .menu-i:hover{background:var(--surface-hover)}
@@ -1809,9 +1809,14 @@ function openPopover(anchor,html,{width=320,label='Detalle'}={}){
   closePopover();
   const p=document.createElement('div');p.className='popover';p.style.width=width+'px';p.setAttribute('role','dialog');p.setAttribute('aria-label',label);p.innerHTML=html;
   document.body.appendChild(p);
-  const r=anchor.getBoundingClientRect();let top=r.bottom+6,left=r.left;
+  const r=anchor.getBoundingClientRect();let left=r.left;
   if(left+width>innerWidth-12)left=innerWidth-width-12; if(left<12)left=12;
-  const h=p.offsetHeight; if(top+h>innerHeight-12)top=Math.max(12,r.top-h-6);
+  const maxH=innerHeight-24;                                     // nunca más alto que la pantalla (margen 12px)
+  if(p.offsetHeight>maxH){p.style.maxHeight=maxH+'px';p.style.overflowY='auto';}
+  const h=Math.min(p.offsetHeight,maxH);
+  let top=r.bottom+6;
+  if(top+h>innerHeight-12)top=Math.max(12,r.top-h-6);           // si no cabe debajo, ábrelo encima del ancla
+  if(top+h>innerHeight-12)top=Math.max(12,innerHeight-12-h);    // si aún se sale, péjalo al borde inferior
   p.style.top=top+'px';p.style.left=left+'px';
   popState={p,anchor};
   setTimeout(()=>{const f=p.querySelector('button,a,input,[tabindex]');if(f)f.focus();},20);
@@ -1963,7 +1968,7 @@ function doLogin(u,pw){const e=$('#lg-e');const fail=m=>{if(e)e.innerHTML=`<span
   toast({kind:'success',title:'Sesión iniciada',desc:R().name});
   liveConnect(acc.u,pw).then(ok=>{if(ok){try{audit('Conexión a base real','Identidad '+live.role,{kind:'sesion'});}catch(x){}toast({kind:'success',title:'Base de datos real conectada',desc:'Lecturas en vivo (RLS por rol)'});if(view==='pacientes')liveRenderPatients();else if(view==='agenda'){liveRenderAgenda();liveRenderAbs();}else if(view==='auditoria')liveRenderAuditoria();else if(view==='panel')liveRenderAgg();else if(view==='supervision')liveRenderSupervision();else if(view==='recordatorios')liveRenderCom();else if(view==='privacidad')liveRenderPrivacy();else if(view==='profesionales')profesionales();else if(view==='admin')liveRenderAdmin();}});
 }
-function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);renderLogin();}
+function logout(){closePopover();audit('Cierre de sesión',R().name,{kind:'sesion'});liveDisconnect();store.del('lumi_authed');if(drawerState)closeDrawer(true);try{mobileNav(false);}catch(x){}renderLogin();}
 function userMenu(btn){
   const p=openPopover(btn,`<div class="overline" style="padding:0 8px 6px">Cambiar rol (demo)</div>
     <div role="radiogroup" aria-label="Rol">${Object.entries(ROLES).map(([k,r])=>`<label class="check" style="min-height:32px;padding:4px 8px"><input type="radio" name="rolesel" value="${k}" ${k===role?'checked':''} onchange="setRole('${k}')">${avatar(r.name,r.slot,20)}<span>${esc(r.name)} <span class="meta">· ${esc(r.sub)}</span></span></label>`).join('')}</div>
