@@ -441,6 +441,7 @@ mark.ai-span:focus{outline:2px solid var(--ai);outline-offset:1px}
 /* ---------- Tabs ---------- */
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--divider);overflow-x:auto}
 .tab{height:40px;padding:0 10px;border:0;background:none;font-size:13px;font-weight:500;color:var(--text-3);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.tabs-wrap{flex-wrap:wrap;overflow-x:visible;row-gap:2px}.tabs-wrap .tab{flex:0 0 auto}
 .tab:hover{color:var(--text)}
 .tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--primary)}
 .tab:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--focus-ring);border-radius:var(--radius-xs)}
@@ -3798,7 +3799,7 @@ function privacidad(arg){
   if(!['dpo','direccion','admin'].includes(role)){$('#main').innerHTML=pageH('Privacidad y cumplimiento','')+lockedState('Reservado a la DPO y a dirección (solo lectura)','El centro de privacidad contiene el registro de tratamientos, solicitudes de derechos y brechas. Acceso por mínimo privilegio.',switchRoleBtn('dpo','DPO'));return;}
   if(arg&&PTABS.some(t=>t[0]===arg))privTab=arg;const ro=role!=='dpo';
   $('#main').innerHTML=pageH('Privacidad y cumplimiento',`nLPD · OPDo · leyes cantonales de salud · ${ro?'<span class="badge">Solo lectura (dirección)</span>':esc(R().name)}`,`<button class="btn" onclick="aiNotice()">${AIG(14)}Aviso de transparencia IA</button>`)+
-  `<div class="tabs" role="tablist" aria-label="Secciones de privacidad" style="margin-bottom:24px">${PTABS.map(([k,l])=>`<button class="tab" role="tab" id="pt-${k}" aria-selected="${privTab===k}" tabindex="${privTab===k?0:-1}" aria-controls="ptp" onclick="go('privacidad','${k}')" onkeydown="tabKeys(event,PTABS,'pt-',k=>{privTab=k;privacidad();$('#pt-'+k).focus();})">${l}${k==='dsar'&&openDsar().length?` <span class="count">${openDsar().length}</span>`:''}</button>`).join('')}</div><div id="ptp" role="tabpanel" aria-labelledby="pt-${privTab}"></div><div id="live-priv" style="margin-top:20px"></div>`;
+  `<div class="tabs tabs-wrap" role="tablist" aria-label="Secciones de privacidad" style="margin-bottom:24px">${PTABS.map(([k,l])=>`<button class="tab" role="tab" id="pt-${k}" aria-selected="${privTab===k}" tabindex="${privTab===k?0:-1}" aria-controls="ptp" onclick="go('privacidad','${k}')" onkeydown="tabKeys(event,PTABS,'pt-',k=>{privTab=k;privacidad();$('#pt-'+k).focus();})">${l}${k==='dsar'&&openDsar().length?` <span class="count">${openDsar().length}</span>`:''}</button>`).join('')}</div><div id="ptp" role="tabpanel" aria-labelledby="pt-${privTab}"></div><div id="live-priv" style="margin-top:20px"></div>`;
   $('#ptp').innerHTML=PRIV[privTab](ro);audit('Acceso al centro de privacidad',PTABS.find(t=>t[0]===privTab)[1],{kind:'lectura'});
   if(live.on)setTimeout(function(){try{liveRenderPrivacy();}catch(e){}},0);}
 const TREG=[
@@ -4199,6 +4200,8 @@ function tProp(text,L){L=L||UIL();if(L==='ES'||!text)return text;
   s=s.replace(/\uE002/g,function(){return _mol(MO[mi++],L);});
   s=s.replace(/\uE003/g,function(){return C1[ai++];});
   s=s.replace(/\uE005/g,function(){return C2[bi++];});
+  var _TTL={DE:{'Dra.':'Dr.','Dr.':'Dr.'},FR:{'Dra.':'Dre','Dr.':'Dr'},IT:{'Dra.':'Dr.ssa','Dr.':'Dr.'},EN:{'Dra.':'Dr.','Dr.':'Dr.'}};
+  var _tt=_TTL[L];if(_tt){s=s.replace(/\b(Dra|Dr)\.(?=\s)/g,function(m){return _tt[m]!=null?_tt[m]:m;});}
   return s;}
 
 
