@@ -3083,8 +3083,8 @@ function supDireccion(){const parts=S.pros.filter(p=>p.supConsent),n=parts.lengt
 /* ============================ Recordatorios ============================ */
 const BANNED=/psiqui|psicolog|psicoter|terapi|diagn|medicac|depres|ansied|trastorn|dra?\.|lic\.|sesion de|tratamiento|salud mental|clinica de/;
 const VARS=['{nombre}','{fecha}','{hora}','{enlace}'];
-let rsLang=null;
-function recordatorios(){const st=S.settings;rsLang=rsLang||(st.templates[UIL()]?UIL():'ES');
+let rsLang=null,rsLangManual=false;
+function recordatorios(){const st=S.settings;if(!rsLangManual)rsLang=st.templates[UIL()]?UIL():'ES';rsLang=rsLang||'ES';
   const prox=S.appts.filter(a=>a.status!=='Cancelada'&&a.start>Date.now()&&a.start<Date.now()+72*36e5).sort((a,b)=>a.start-b.start);
   const ej=prox.find(a=>cons(pat(a.patientId),'recordatorios'));const ejp=ej&&pat(ej.patientId);
   const LL={ES:'es',DE:'de',FR:'fr',IT:'it',EN:'en'};const pvLang=ejp&&st.templates[ejp.lang]?ejp.lang:'ES';
@@ -3094,7 +3094,7 @@ function recordatorios(){const st=S.settings;rsLang=rsLang||(st.templates[UIL()]
     <div><span class="lbl-t">Canales</span><div class="row" style="margin-top:6px"><label class="switch"><input type="checkbox" id="rs_e" ${st.email?'checked':''}>Correo</label><label class="switch"><input type="checkbox" id="rs_s" ${st.sms?'checked':''}>SMS <span class="meta">(solo con consentimiento de canal SMS)</span></label></div></div>
     <div><span class="lbl-t">Momentos de envío</span><div class="row" style="margin-top:6px" id="rs-chips">${st.offsets.map((o,i)=>`<span class="chip">${o} h antes<button type="button" aria-label="Quitar ${o} h" onclick="S.settings.offsets.splice(${i},1);save();recordatorios()">${ICO('x',12)}</button></span>`).join('')}<label class="sr-only" for="rs-add">Añadir horas</label><input class="input" id="rs-add" type="number" min="1" max="168" placeholder="h" style="width:64px;height:24px"><button class="btn sm ghost" onclick="addOffset()">${ICO('plus',14)}Añadir</button></div><span id="rs-add-e"></span></div>
     <div class="field"><label for="rs_from">Remitente</label><input class="input" id="rs_from" value="${esc(st.sender)}" aria-describedby="rs_from-e"><span id="rs_from-e"></span><span class="help">Neutro: no debe revelar que se trata de salud mental.</span></div>
-    <div><div class="row"><span class="lbl-t">Plantilla</span><span class="sp"></span><div class="seg" role="group" aria-label="Idioma de la plantilla">${Object.keys(st.templates).map(l=>`<button type="button" aria-pressed="${rsLang===l}" onclick="rsLang='${l}';recordatorios()">${l}</button>`).join('')}</div></div>
+    <div><div class="row"><span class="lbl-t">Plantilla</span><span class="sp"></span><div class="seg" role="group" aria-label="Idioma de la plantilla">${Object.keys(st.templates).map(l=>`<button type="button" aria-pressed="${rsLang===l}" onclick="rsLang='${l}';rsLangManual=true;recordatorios()">${l}</button>`).join('')}</div></div>
      <textarea class="input" id="rs_t" rows="8" lang="${LL[rsLang]}" style="margin-top:6px" aria-describedby="rs_t-e">${esc(st.templates[rsLang])}</textarea><span id="rs_t-e"></span>
      <div class="row" style="margin-top:6px"><span class="meta">Variables permitidas:</span>${VARS.map(v=>`<button class="chip sugg" style="height:24px" type="button" onclick="insVar('${v}')">${v}</button>`).join('')}</div></div>
     <div class="banner info">${ICO('lock')}<span>Regla fija (POL-COM-01): nunca incluye profesional, especialidad, tipo de sesión ni diagnóstico. El Guardián bloquea plantillas con términos clínicos.</span></div>
